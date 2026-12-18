@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"go_service/app/config"
+	"later_ctl/app/config"
 	"net"
 	"os"
 	"os/exec"
