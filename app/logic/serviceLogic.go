@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"go_service/app/model"
-	"go_service/pkg/utils"
+	"later_ctl/app/model"
+	"later_ctl/pkg/utils"
 	"strconv"
 )
 

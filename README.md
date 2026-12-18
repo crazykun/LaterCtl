@@ -1,92 +1,64 @@
-# Go 服务管理工具
+# LaterCtl 服务管理工具
 
-基于 Go 构建的综合服务管理平台，提供基于 Web 的服务监控、控制和管理功能，具备实时健康检查和性能监控能力。
+基于 Go + Gin + GORM + Viper 的本地长驻进程 Web 控制台与 REST API。每个服务记录在 MySQL 的 `ctl_service` 表中，定义工作目录、端口和启动 / 关闭 / 重启命令；运行状态通过配置端口是否监听判断，操作日志写入 `ctl_service_log`。
 
 ## ✨ 功能特性
 
-### 🚀 服务管理
-
-- **多服务控制**: 一键启动、停止、重启和终止服务
-- **批量操作**: 同时管理多个服务
-- **自动重启**: 服务故障时自动恢复
-- **进程监控**: 实时进程状态和资源使用情况
-- **端口管理**: 自动端口检测和冲突解决
-
-## 📸 界面截图
-
-![控制台](https://raw.githubusercontent.com/crazykun/go_service/main/static/img/image.png)
----
+- **服务管理**：添加、更新、删除、查询服务，支持启动、停止、重启、强制重启、强杀
+- **批量操作**：批量启动 / 停止 / 重启 / 强杀多个服务
+- **端口状态检测**：通过端口监听判断运行状态，展示 PID 与进程名
+- **首次初始化**：数据库不可用或数据表不存在时自动进入初始化页面，自动建库建表并写回配置，无需重启切换
+- **GitLab Webhook 自动部署**：校验 Token 与分支，自动 `git pull --ff-only` 并重启 / 启动服务，支持重复提交去重
+- **消息通知**：自动识别飞书 / 钉钉 / 企业微信机器人，支持消息模板、任务编号 CI 链接、发版说明，成功 / 失败使用不同颜色标题
+- **系统配置页**：在线配置机器人通知与通用启动脚本模板，添加 / 编辑服务时可一键应用模板
+- **操作日志**：操作结果异步批量写入 `ctl_service_log`
 
 ## 🚀 快速开始
 
 ### 环境要求
 
-- Go 1.19+
+- Go 1.21+（`go.mod` 指定 toolchain 1.22.6）
 - MySQL 5.7+ 或 MariaDB 10.3+
-- Linux/macOS (支持 Windows)
+- Linux（进程与端口检测依赖 `netstat`、`kill`、`/proc`，推荐在 Linux 部署）
 
 ### 安装步骤
 
 1. **克隆仓库**
 
 ```bash
-git clone https://github.com/crazykun/go_service.git
-cd go_service
+git clone https://github.com/crazykun/LaterCtl.git
+cd LaterCtl
 ```
 
-2. **安装依赖**
+2. **准备数据库**
+
+首次启动可直接运行，程序会进入初始化页面自动创建 `later_ctl` 数据库和 `ctl_service`、`ctl_service_log` 表；也可以手动导入：
 
 ```bash
-go mod download
-```
-
-3. **配置数据库**
-
-```bash
-# 创建数据库
-mysql -u root -p -e "CREATE DATABASE later_ctl;"
-
-# 导入数据库结构
+mysql -u root -p -e "CREATE DATABASE later_ctl CHARACTER SET utf8mb4;"
 mysql -u root -p later_ctl < db.sql
 ```
 
-4. **配置应用**
+3. **配置应用**
+
+编辑 `config.yml` 中的数据库连接，按需修改 `server.host`、`webhook`、`notify` 等配置。
+
+4. **运行应用**
 
 ```bash
-# 编辑配置文件
-cp config.yml.example config.yml
-vim config.yml
-```
+go mod tidy
+go run .
 
-5. **运行应用**
+# 或编译运行
+go build -o later_ctl main.go
+./later_ctl
 
-```bash
-# 开发模式
-go run main.go
-```
-
-```bash
-# 生产构建
-go build -o go_service main.go
-./go_service
-```
-
-```bash
-# 使用重启脚本
+# 或使用重启脚本
 chmod +x restart.sh
 ./restart.sh
 ```
 
-### Docker 部署
-
-```bash
-# 使用 Docker Compose
-docker-compose up -d
-
-# 或手动构建
-docker build -t go-service .
-docker run -p 10000:10000 go-service
-```
+默认访问地址：`http://127.0.0.1:10000`。如需局域网访问，将 `config.yml` 中 `server.host` 改为 `0.0.0.0` 后重启。
 
 ## 📖 使用说明
 
@@ -94,10 +66,10 @@ docker run -p 10000:10000 go-service
 
 如果启动时 MySQL 不可用或数据表尚未创建，程序不会退出，而是自动进入初始化模式：
 
-1. 启动服务（如 `go run main.go`）
+1. 启动服务（如 `go run .`）
 2. 浏览器打开 `http://127.0.0.1:10000`
 3. 填写 MySQL 主机、端口、用户名、密码和数据库名（可先点击“测试连接”）
-4. 点击“初始化并进入控制台”：自动创建数据库和数据表、将配置写回 `config.yml`，并直接切换到主控制台，无需重启
+4. 点击“初始化并进入控制台”：自动创建 `later_ctl` 数据库、`ctl_service` / `ctl_service_log` 表，将配置写回 `config.yml`，并直接切换到主控制台，无需重启
 
 初始化接口仅在数据库未就绪时可用，初始化完成后自动关闭。
 
@@ -105,8 +77,8 @@ docker run -p 10000:10000 go-service
 
 访问 `http://127.0.0.1:10000/settings`（或主控制台右上角“配置”）可在线配置：
 
-- **Webhook 机器人通知**：启用开关、机器人地址（飞书 / 钉钉 / 企业微信，自动识别渠道）、消息模板、发送超时，支持「发送测试消息」；保存后写回 `config.yml`。
-- **通用启动脚本模板**：维护模板名称、启动 / 关闭 / 重启命令；添加或编辑服务时可点击「快速模板」一键填充命令。
+- **Webhook 机器人通知**：启用开关、机器人地址（飞书 / 钉钉 / 企业微信，自动识别渠道）、CI 地址模板、消息模板、发送超时，支持「发送测试消息」；保存后写回 `config.yml`
+- **通用启动脚本模板**：维护模板名称、启动 / 关闭 / 重启命令；添加或编辑服务时可点击「快速模板」一键填充
 
 默认内置模板：
 
@@ -124,54 +96,6 @@ nohup ./your-app >> ./app.log 2>&1 &
 ```
 
 模板保存在 `config.yml` 的 `service_templates` 中，可随时在配置页面或直接编辑配置文件调整。
-
-### Web 界面
-
-访问 Web 控制台: `http://localhost:10000`
-
-### API 接口
-
-#### 服务管理
-
-```bash
-# 添加新服务
-curl -X POST http://localhost:10000/api/v1/services \
-  -H "Content-Type: application/json" \
-  -d '{
-    "name": "my-app",
-    "title": "我的应用",
-    "dir": "/path/to/app",
-    "cmd_start": "npm start",
-    "port": 3000
-  }'
-
-# 获取所有服务
-curl http://localhost:10000/api/v1/services
-
-# 启动服务
-curl -X POST http://localhost:10000/api/v1/operations/start/1
-
-# 获取服务状态
-curl http://localhost:10000/api/v1/operations/status/1
-```
-
-
-#### 批量操作
-
-```bash
-# 启动所有服务
-curl -X POST http://localhost:10000/api/v1/batch/start-all
-
-# 批量操作指定服务
-curl -X POST http://localhost:10000/api/v1/batch/operation \
-  -H "Content-Type: application/json" \
-  -d '{
-    "service_ids": [1, 2, 3],
-    "operation": "restart"
-  }'
-```
-
-完整的 API 文档请参考 [API_EXAMPLES.md](API_EXAMPLES.md)
 
 ### GitLab Webhook 自动部署
 
@@ -191,11 +115,12 @@ webhook:
 - **Secret token**: 与 `webhook.secret_token` 一致
 - **Trigger**: 勾选 **Push events**
 
-收到 push 事件并通过 Token、分支校验后，会执行：
+收到 push 事件并通过 Token、分支校验后：
 
 1. 在服务 `dir` 目录执行 `git pull --ff-only`
 2. 服务正在运行则重启，未运行则启动
 3. 操作结果写入 `ctl_service_log`（`operation = webhook_update`）
+4. 异步发送消息通知（如已配置）
 
 手动测试示例：
 
@@ -206,11 +131,11 @@ curl -X POST http://localhost:10000/api/v1/webhook/gitlab/1 \
   -d '{"object_kind":"push","ref":"refs/heads/dev","after":"abc123","project":{"name":"my-app"}}'
 ```
 
-> 说明：Webhook 同步执行 `git pull` 与重启；仅处理 push 事件，默认只接受 `dev` 分支且要求服务目录当前检出分支也是 `dev`（修改 `webhook.branch` 可调整，留空表示匹配当前检出分支）。重复推送同一 commit 会按 SHA 跳过；失败时返回非 2xx 状态码便于 GitLab 识别。
+> 说明：默认只接受 `dev` 分支且要求服务目录当前检出分支也是 `dev`（修改 `webhook.branch` 可调整，留空表示匹配当前检出分支）。重复推送同一 commit 会按 SHA 跳过；失败时返回非 2xx 状态码便于 GitLab 识别。
 
 ### 消息通知（飞书 / 钉钉 / 企业微信）
 
-Webhook 更新服务后会异步发送消息通知，在 `config.yml` 中配置：
+Webhook 更新服务后会异步发送消息通知，在 `config.yml` 中配置（也可在 `/settings` 页面配置）：
 
 ```yaml
 notify:
@@ -220,22 +145,22 @@ notify:
     - "https://oapi.dingtalk.com/robot/send?access_token=xxx"
     - "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=xxx"
   template: "" # 留空使用内置默认模板
-  ci_url_template: "" # CI地址模板，如 https://github.com/{{.ProjectPath}}/actions
+  ci_url_template: "" # CI 地址模板，如 https://github.com/{{.ProjectPath}}/actions
   timeout: 5s
 ```
 
-程序会根据机器人地址自动识别渠道并组装对应格式的消息，成功与失败使用不同颜色的标题：
+程序根据机器人地址自动识别渠道并组装对应格式，成功与失败使用不同颜色标题：
 
-- **飞书 / Lark**：`open.feishu.cn`、`open.larksuite.com` → 交互式卡片，成功为绿色标题、失败为红色标题
-- **钉钉**：`oapi.dingtalk.com/robot/send` → Markdown 消息，成功 `✅` / 失败 `❌` 标题（如机器人开启关键词校验，请在模板中包含关键词）
+- **飞书 / Lark**：`open.feishu.cn`、`open.larksuite.com` → 交互式卡片，成功绿色标题、失败红色标题
+- **钉钉**：`oapi.dingtalk.com/robot/send` → Markdown 消息，成功 `✅` / 失败 `❌` 标题（如开启关键词校验，请在模板中包含关键词）
 - **企业微信**：`qyapi.weixin.qq.com/cgi-bin/webhook/send` → Markdown 消息，绿色 / 橙红色标题
 
 默认消息包含：**任务编号**（链接到 CI 地址）、**发版说明**（最新提交说明）、服务、分支、操作、发布状态和时间。
 
-- **任务编号**：默认取提交短 SHA，链接使用 `ci_url_template` 渲染；留空时根据 `project.web_url` 自动生成提交地址（GitHub 生成 `/commit/<sha>/checks`，GitLab 生成 `/-/commit/<sha>`）。`ci_url_template` 可用变量：`ProjectPath`、`ProjectUrl`、`CommitSha`、`CommitShort`、`TaskId`、`Branch`、`ServiceName`、`ServiceId`。
-- **发版说明**：Webhook 执行 `git pull` 后通过 `git log -1` 获取的最新提交说明。
+- **任务编号**：默认取提交短 SHA，链接使用 `ci_url_template` 渲染；留空时根据 `project.web_url` 自动生成提交地址（GitHub 生成 `/commit/<sha>/checks`，GitLab 生成 `/-/commit/<sha>`）。`ci_url_template` 可用变量：`ProjectPath`、`ProjectUrl`、`CommitSha`、`CommitShort`、`TaskId`、`Branch`、`ServiceName`、`ServiceId`
+- **发版说明**：Webhook 执行 `git pull` 后通过 `git log -1` 获取的最新提交说明
 
-模板使用 Go `text/template` 语法，可用变量：`TaskId`、`TaskUrl`、`ProjectPath`、`ProjectUrl`、`ReleaseNotes`、`ServiceId`、`ServiceName`、`Ref`、`Branch`、`CommitSha`、`CommitShort`、`Action`、`ActionText`、`Status`、`StatusText`、`Updated`、`Error`、`Output`、`CommandOutput`、`Time`。示例：
+消息模板使用 Go `text/template` 语法，可用变量：`TaskId`、`TaskUrl`、`ProjectPath`、`ProjectUrl`、`ReleaseNotes`、`ServiceId`、`ServiceName`、`Ref`、`Branch`、`CommitSha`、`CommitShort`、`Action`、`ActionText`、`Status`、`StatusText`、`Updated`、`Error`、`Output`、`CommandOutput`、`Time`。示例：
 
 ```yaml
 notify:
@@ -253,147 +178,193 @@ notify:
     时间: {{.Time}}
 ```
 
-更新成功和失败（拉取代码失败、重启/启动失败）都会发送通知；分支不匹配、重复推送等忽略事件不发送。
+更新成功和失败（拉取代码失败、重启 / 启动失败）都会发送通知；分支不匹配、重复推送等忽略事件不发送。
 
-## ⚙️ 配置说明
+### API 接口
 
-### 基础配置 (config.yml)
+统一响应结构：HTTP 200 + `{"code":0,"msg":"success","data":...}`；业务失败时 `code` 非 0、`msg` 为错误信息（Webhook 接口失败时返回非 2xx 状态码）。
 
+#### 服务管理
+
+```bash
+# 添加服务
+curl -X POST http://localhost:10000/api/v1/service/add \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "my-app",
+    "title": "我的应用",
+    "dir": "/path/to/app",
+    "cmd_start": "./start.sh",
+    "cmd_stop": "",
+    "cmd_restart": "",
+    "port": 3000
+  }'
+
+# 查询所有服务（带运行状态）
+curl http://localhost:10000/api/v1/service/all
+
+# 按 ID / 名称查询
+curl http://localhost:10000/api/v1/service/findById/1
+curl http://localhost:10000/api/v1/service/findByName/my-app
+
+# 更新服务
+curl -X POST http://localhost:10000/api/v1/service/update \
+  -H "Content-Type: application/json" \
+  -d '{"id":1,"name":"my-app","dir":"/path/to/app","cmd_start":"./start.sh","port":3000}'
+
+# 删除服务
+curl -X POST http://localhost:10000/api/v1/service/delete/1
 ```
+
+#### 服务操作与批量操作
+
+```bash
+# 单服务操作：start / stop / restart / force-restart / kill
+curl -X POST http://localhost:10000/api/v1/cmd/start/1
+curl -X POST http://localhost:10000/api/v1/cmd/restart/1
+
+# 批量操作
+curl -X POST http://localhost:10000/api/v1/batch/operation \
+  -H "Content-Type: application/json" \
+  -d '{"service_ids":[1,2],"operation":"restart"}'
+
+curl -X POST http://localhost:10000/api/v1/batch/start-all
+curl -X POST http://localhost:10000/api/v1/batch/stop-all
+```
+
+#### 系统配置 / 初始化 / Webhook
+
+- `GET /api/v1/settings`：获取通知与启动模板配置
+- `GET /api/v1/settings/templates`：获取启动脚本模板
+- `POST /api/v1/settings/notify`：保存通知机器人配置
+- `POST /api/v1/settings/notify/test`：发送测试通知
+- `POST /api/v1/settings/templates`：保存启动脚本模板
+- `GET /api/v1/init/status`：获取初始化配置（仅初始化模式可用）
+- `POST /api/v1/init/test`：测试数据库连接（仅初始化模式可用）
+- `POST /api/v1/init`：执行初始化并切换到主控制台（仅初始化模式可用）
+- `POST /api/v1/webhook/gitlab/:id`：接收 GitLab Push Webhook
+
+## ⚙️ 配置示例
+
+```yaml
 app:
-  name: "go_service"
-  mode: "debug"  # debug, release, test
-  version: "1.0.0"
+  name: later_ctl
+  mode: debug
+  version: 1.0.0
+  environment: development
 
 server:
-  host: "127.0.0.1"
-  port: "10000"
-  read_timeout: "30s"
-  write_timeout: "30s"
+  host: 127.0.0.1 # 局域网访问改为 0.0.0.0
+  port: 10000
+  read_timeout: 30s
+  write_timeout: 30s
+  idle_timeout: 60s
 
 database:
   default:
-    host: "127.0.0.1"
+    host: 127.0.0.1
     port: 3306
-    user: "root"
-    pwd: "password"
-    name: "later_ctl"
+    user: root
+    pwd: "123456"
+    name: later_ctl
+    maxIdle: 10
+    maxOpen: 100
+    maxLifetime: 1h
+    connMaxIdleTime: 10m
 
-monitor:
-  enabled: true
-  check_interval: "30s"
-  retention_days: 7
+webhook:
+  enabled: false
+  secret_token: ""
+  branch: dev
+  timeout: 60s
 
-security:
-  rate_limit_enabled: true
-  rate_limit_rps: 100
-  enable_auth: false
+notify:
+  enabled: false
+  urls: []
+  template: ""
+  ci_url_template: ""
+  timeout: 5s
+
+service_templates:
+  - name: EasySwoole
+    cmd_start: "php easyswoole start d"
+    cmd_stop: "php easyswoole stop"
+    cmd_restart: "php easyswoole restart"
+  - name: Go 服务
+    cmd_start: "./start.sh"
+    cmd_stop: ""
+    cmd_restart: ""
 ```
-
-### 环境变量
-
-```bash
-export GIN_MODE=release
-export DB_HOST=localhost
-export DB_PORT=3306
-export DB_USER=root
-export DB_PASSWORD=password
-export DB_NAME=later_ctl
-```
-
 
 ## 🛠️ 开发指南
 
-#### 项目结构
+### 项目结构
 
-```html
-go_service/
+```text
+LaterCtl/
 ├── app/
-│   ├── controller/     # HTTP 处理器
-│   ├── service/        # 业务逻辑
-│   ├── model/          # 数据模型
-│   ├── middleware/     # HTTP 中间件
-│   └── global/         # 全局配置
-├── pkg/
-│   ├── utils/          # 工具函数
-│   └── pool/           # 连接池
+│   ├── config/         # Viper 配置加载与配置写回
+│   ├── controller/     # HTTP 处理器（服务、命令、批量、Webhook、配置、初始化）
+│   ├── global/         # 全局配置与数据库连接
+│   ├── middleware/     # 中间件（CORS、异常恢复、日志等）
+│   ├── model/          # GORM 模型与请求/响应结构
+│   ├── service/        # 业务逻辑（服务、命令、日志、Webhook、通知、初始化、配置）
+│   └── logic/          # 旧版逻辑（未使用，新逻辑放 service）
+├── pkg/utils/          # 端口/进程工具与命令校验
 ├── static/             # 静态资源
-├── template/           # HTML 模板
+├── template/           # 页面模板（index / init / settings）
 ├── config.yml          # 配置文件
-└── main.go            # 应用入口
+├── db.sql              # 数据库结构脚本
+├── restart.sh          # 构建并后台重启脚本
+└── main.go             # 应用入口
 ```
 
-#### 从源码构建
+### 构建与检查
 
 ```bash
-# 安装依赖
 go mod tidy
-```
-
-```bash
-# 运行测试
+go build ./...
+go vet ./...
 go test ./...
-```
 
-```bash
-# 构建当前平台
-go build -o go_service main.go
-```
+# 当前平台构建
+go build -o later_ctl main.go
 
-```bash
-# 交叉编译 Linux 版本
-GOOS=linux GOARCH=amd64 go build -o go_service-linux main.go
-```
+# 交叉编译 Linux amd64
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o later_ctl main.go
 
-```bash
 # 优化构建
-go build -ldflags="-s -w" -o go_service main.go
+go build -ldflags="-s -w" -o later_ctl main.go
 ```
 
-
-#### 贡献代码
-
-1. Fork 本仓库
-2. 创建功能分支 (`git checkout -b feature/amazing-feature`)
-3. 提交更改 (`git commit -m 'Add amazing feature')
-4. 推送到分支 (`git push origin feature/amazing-feature`)
-5. 创建 Pull Request
-
-
-### 🐛 故障排查
-
-#### 常见问题
+## 🐛 故障排查
 
 **服务无法启动**
 
-```bash
-# 检查端口是否被占用
-netstat -tulpn | grep :10000
-
-# 查看日志
-tail -f logs/app.log
-
-# 验证配置
-go run main.go --config-check
-```
+- 检查 Linux 系统 `netstat`、`kill` 命令是否存在，服务目录是否有效
+- 查看日志：`tail -f logs/output.log`
+- 检查端口占用：`netstat -tulpn | grep :10000`
+- 命令会校验危险字符（`; & | > < $ \`、`rm/del/format`、`../` 等），需要后台运行或复杂逻辑时请写成项目内启动脚本（如 `./start.sh`）并通过模板调用
+- 默认命令超时为 5 秒，启动命令应在后台拉起进程后尽快返回
 
 **数据库连接失败**
 
 ```bash
-# 测试数据库连接
-mysql -h localhost -u root -p later_ctl
+mysql -h 127.0.0.1 -u root -p later_ctl
 ```
+
+确认 MySQL 已启动、`config.yml` 中 `database.default` 配置正确；若服务进入初始化页面，也可直接在页面填写连接信息自动创建数据库和数据表。
+
+**局域网 / 其他机器无法访问**
+
+确认 `config.yml` 中 `server.host` 已设置为 `0.0.0.0`（或对应内网 IP），并检查服务器防火墙 / 端口放行。
+
+**GitLab Webhook 未触发更新**
+
+- 确认 `webhook.enabled: true`，且 GitLab 的 Secret token 与 `webhook.secret_token` 一致
+- 确认推送分支与 `webhook.branch` 一致，且服务目录当前检出分支也是该分支
+- 确认服务 `dir` 是干净的 Git 仓库、具备拉取权限，且没有本地冲突修改
 
 ## 📄 许可证
 
 本项目采用 MIT 许可证 - 详见 [LICENSE](LICENSE) 文件。
-
-## 🤝 技术支持
-
-- **文档**: 查看我们的详细指南
-- **问题反馈**: 在 [GitHub Issues](https://github.com/crazykun/go_service/issues) 报告 Bug
-- **讨论交流**: 加入 [GitHub Discussions](https://github.com/crazykun/go_service/discussions)
-
-
-
-⭐ **如果这个项目对您有帮助，请给个 Star！**

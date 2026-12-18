@@ -1,6 +1,6 @@
 # 应用配置
 app:
-  name: go_service
+  name: later_ctl
   mode: debug # debug, release, test
   version: 1.0.0
   environment: development # development, production, testing
