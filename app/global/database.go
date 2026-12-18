@@ -2,7 +2,7 @@ package global
 
 import (
 	"fmt"
-	"go_service/app/config"
+	"later_ctl/app/config"
 	"time"
 
 	"gorm.io/gorm"

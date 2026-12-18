@@ -4,7 +4,7 @@ import (
 	"flag"
 	"os"
 
-	"go_service/app/config"
+	"later_ctl/app/config"
 )
 
 var ConfigFile string

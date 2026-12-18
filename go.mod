@@ -1,4 +1,4 @@
-module go_service
+module later_ctl
 
 go 1.21.0
 

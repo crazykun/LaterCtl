@@ -1,7 +1,7 @@
 package middleware
 
 import (
-	"go_service/app/global"
+	"later_ctl/app/global"
 
 	"github.com/gin-gonic/gin"
 )

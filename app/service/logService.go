@@ -2,8 +2,8 @@ package service
 
 import (
 	"context"
-	"go_service/app/common"
-	"go_service/app/model"
+	"later_ctl/app/common"
+	"later_ctl/app/model"
 	"log"
 	"sync"
 	"time"

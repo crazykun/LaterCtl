@@ -5,8 +5,8 @@
 ### 启动服务
 ```bash
 # 编译并启动
-go build -o go_service main.go
-./go_service
+go build -o later_ctl main.go
+./later_ctl
 
 # 或直接运行
 go run main.go
@@ -176,7 +176,7 @@ curl http://localhost:10000/api/v1/batch/status
 ### config.yml
 ```yaml
 app:
-  name: "go_service"
+  name: "later_ctl"
   mode: "debug"
   version: "1.0.0"
   environment: "development"
@@ -220,20 +220,20 @@ FROM golang:1.20-alpine AS builder
 WORKDIR /app
 COPY . .
 RUN go mod download
-RUN go build -o go_service main.go
+RUN go build -o later_ctl main.go
 
 FROM alpine:latest
 RUN apk --no-cache add ca-certificates tzdata
 WORKDIR /root/
 
-COPY --from=builder /app/go_service .
+COPY --from=builder /app/later_ctl .
 COPY --from=builder /app/config.yml .
 COPY --from=builder /app/template ./template
 COPY --from=builder /app/static ./static
 
 EXPOSE 10000
 
-CMD ["./go_service"]
+CMD ["./later_ctl"]
 ```
 
 ### docker-compose.yml
@@ -278,11 +278,11 @@ volumes:
 
 # 构建应用
 echo "构建应用..."
-go build -o go_service main.go
+go build -o later_ctl main.go
 
 # 停止旧服务
 echo "停止旧服务..."
-pkill -f go_service || true
+pkill -f later_ctl || true
 
 # 备份配置
 echo "备份配置..."
@@ -290,7 +290,7 @@ cp config.yml config.yml.backup.$(date +%Y%m%d%H%M%S)
 
 # 启动新服务
 echo "启动新服务..."
-nohup ./go_service > logs/app.log 2>&1 &
+nohup ./later_ctl > logs/app.log 2>&1 &
 
 # 等待服务启动
 sleep 3

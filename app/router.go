@@ -2,12 +2,13 @@ package app
 
 import (
 	"fmt"
-	"go_service/app/config"
-	"go_service/app/controller"
-	"go_service/app/global"
-	"go_service/app/middleware"
-	"go_service/app/service"
+	"later_ctl/app/config"
+	"later_ctl/app/controller"
+	"later_ctl/app/global"
+	"later_ctl/app/middleware"
+	"later_ctl/app/service"
 	"log"
+	"net"
 	"net/http"
 	"sync"
 
@@ -45,7 +46,11 @@ func RunHttp() {
 		gin.SetMode(gin.ReleaseMode)
 	}
 
-	addr := "127.0.0.1:" + config.GlobalConfig.Server.Port
+	host := config.GlobalConfig.Server.Host
+	if host == "" {
+		host = "127.0.0.1"
+	}
+	addr := net.JoinHostPort(host, config.GlobalConfig.Server.Port)
 
 	var handler http.Handler
 	var startupErr error

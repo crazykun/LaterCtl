@@ -3,7 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
-	"go_service/app/config"
+	"later_ctl/app/config"
 	"net/http"
 	"net/http/httptest"
 	"strings"
