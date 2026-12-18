@@ -12,6 +12,8 @@
     <div style="width: 90%; left: 5%;position: absolute;top: 30px;">
         <blockquote class="layui-elem-quote layui-text">
             服务管理
+            <a class="layui-btn layui-btn-xs layui-btn-primary" href="/settings"
+                style="float: right; margin-right: 8px;">配置</a>
             <button class="layui-btn layui-btn-xs" id="add_btn" style="float: right; margin-bottom: 2px;"
                 lay-filter="add_btn">添加</button>
         </blockquote>
@@ -20,10 +22,59 @@
     <script src="//unpkg.com/layui@2.9.8/dist/layui.js"></script>
     <script src="//unpkg.com/jquery@3.7.1/dist/jquery.js"></script>
     <script>
-        var base_url = 'http://localhost:10000/api/v1/'
+        var base_url = '/api/v1/'
+        var serviceTemplates = [];
+
+        function escapeHtml(value) {
+            return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
+                return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+            });
+        }
+
+        function renderTemplateButtons(prefix) {
+            if (!serviceTemplates || serviceTemplates.length === 0) {
+                return '';
+            }
+            var html = '<div class="layui-form-item">' +
+                '<label class="layui-form-label">快速模板</label>' +
+                '<div class="layui-input-block" style="line-height:38px;">';
+            for (var i = 0; i < serviceTemplates.length; i++) {
+                html += '<button type="button" class="layui-btn layui-btn-xs layui-btn-normal" style="margin:0 6px 0 0;" onclick="applyTemplate(\'' + prefix + '\',' + i + ')">' + escapeHtml(serviceTemplates[i].name) + '</button>';
+            }
+            html += '</div></div>';
+            return html;
+        }
+
+        function applyTemplate(prefix, index) {
+            var tpl = serviceTemplates[index];
+            if (!tpl) {
+                return;
+            }
+            $('#' + prefix + '_cmd_start').val(tpl.cmd_start || '');
+            $('#' + prefix + '_cmd_stop').val(tpl.cmd_stop || '');
+            $('#' + prefix + '_cmd_restart').val(tpl.cmd_restart || '');
+            layer.msg('已应用模板: ' + tpl.name);
+        }
+
+        function loadServiceTemplates() {
+            $.ajax({
+                url: base_url + 'settings/templates',
+                type: 'GET',
+                dataType: 'json',
+                success: function (r) {
+                    if (r && r.code === 0 && r.data) {
+                        serviceTemplates = r.data;
+                    }
+                }
+            });
+        }
+        loadServiceTemplates();
 
         layui.use('element', function () {
             var element = layui.element;
+        });
+        layui.use('layer', function () {
+            window.layer = layui.layer;
         });
         layui.use(['table', 'dropdown'], function () {
             var table = layui.table;
@@ -78,6 +129,7 @@
                             '      <input type="text" class="layui-input" id="u_dir" value="' + data.dir + '">\n' +
                             '    </div>\n' +
                             '  </div>' +
+                            renderTemplateButtons('u') +
                             '  <div class="layui-form-item">\n' +
                             '    <label class="layui-form-label">启动</label>\n' +
                             '    <div class="layui-input-inline">\n' +
@@ -202,6 +254,7 @@
                     '      <input type="text" class="layui-input" id="i_dir" value="">\n' +
                     '    </div>\n' +
                     '  </div>' +
+                    renderTemplateButtons('i') +
                     '  <div class="layui-form-item">\n' +
                     '    <label class="layui-form-label">启动</label>\n' +
                     '    <div class="layui-input-inline">\n' +

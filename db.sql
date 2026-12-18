@@ -1,5 +1,5 @@
 -- 服务管理工具数据库脚本
-CREATE TABLE `service` (
+CREATE TABLE IF NOT EXISTS `ctl_service` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `name` varchar(255) NOT NULL DEFAULT '' COMMENT '英文标识名称',
   `title` varchar(255) NOT NULL DEFAULT '' COMMENT '名称',
@@ -19,7 +19,7 @@ CREATE TABLE `service` (
 ) ENGINE=InnoDB AUTO_INCREMENT=0 DEFAULT CHARSET=utf8mb3;
 
 -- 创建服务日志表
-CREATE TABLE IF NOT EXISTS `service_log` (
+CREATE TABLE IF NOT EXISTS `ctl_service_log` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `service_id` bigint(20) NOT NULL COMMENT '服务ID',
   `operation` varchar(50) NOT NULL COMMENT '操作类型',

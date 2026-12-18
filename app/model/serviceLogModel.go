@@ -15,5 +15,5 @@ type ServiceLog struct {
 }
 
 func (s ServiceLog) TableName() string {
-	return "service_log"
+	return "ctl_service_log"
 }
