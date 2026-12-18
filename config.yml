@@ -58,13 +58,6 @@ security:
   cert_file: ""
   key_file: ""
 
-# GitLab Webhook 配置
-webhook:
-  enabled: false # 是否启用 GitLab Webhook
-  secret_token: "" # GitLab Webhook Secret Token，启用时必填
-  branch: dev # 只允许触发的分支，留空表示匹配服务目录当前检出分支
-  timeout: 60s # git pull 超时时间
-
 # 消息通知配置（Webhook 更新服务后推送）
 notify:
   enabled: false # 是否启用消息通知

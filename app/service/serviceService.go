@@ -2,11 +2,14 @@ package service
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"later_ctl/app/common"
 	"later_ctl/app/model"
 	"later_ctl/pkg/utils"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -33,6 +36,18 @@ func (s *ServiceService) CreateService(ctx context.Context, service *model.Servi
 	if err := service.Validate(); err != nil {
 		return common.WrapError(common.ErrCodeInvalidParam, "服务数据验证失败", err)
 	}
+
+	if strings.TrimSpace(service.WebhookToken) == "" {
+		token, err := generateWebhookToken()
+		if err != nil {
+			return common.WrapError(common.ErrCodeDatabaseError, "生成Webhook令牌失败", err)
+		}
+		service.WebhookToken = token
+	}
+	if strings.TrimSpace(service.WebhookBranch) == "" {
+		service.WebhookBranch = "dev"
+	}
+	service.NotifyUrls = strings.TrimSpace(service.NotifyUrls)
 
 	// 检查端口是否已被占用
 	if err := s.checkPortAvailable(service.Port, 0); err != nil {
@@ -85,12 +100,41 @@ func (s *ServiceService) UpdateService(ctx context.Context, service *model.Servi
 		return err
 	}
 
+	// 保留原Webhook令牌
+	if strings.TrimSpace(service.WebhookToken) == "" {
+		service.WebhookToken = existing.WebhookToken
+	}
+	if strings.TrimSpace(service.WebhookToken) == "" {
+		token, err := generateWebhookToken()
+		if err != nil {
+			return common.WrapError(common.ErrCodeDatabaseError, "生成Webhook令牌失败", err)
+		}
+		service.WebhookToken = token
+	}
+	service.NotifyUrls = strings.TrimSpace(service.NotifyUrls)
+
 	// 更新服务
 	if err := s.db.WithContext(ctx).Model(&existing).Updates(service).Error; err != nil {
 		return common.WrapError(common.ErrCodeDatabaseError, "更新服务失败", err)
 	}
+	// 确保可清空的字段也能更新
+	if err := s.db.WithContext(ctx).Model(&existing).Updates(map[string]interface{}{
+		"webhook_token":  service.WebhookToken,
+		"webhook_branch": strings.TrimSpace(service.WebhookBranch),
+		"notify_urls":    service.NotifyUrls,
+	}).Error; err != nil {
+		return common.WrapError(common.ErrCodeDatabaseError, "更新服务失败", err)
+	}
 
 	return nil
+}
+
+func generateWebhookToken() (string, error) {
+	buf := make([]byte, 16)
+	if _, err := rand.Read(buf); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(buf), nil
 }
 
 // GetServiceById 根据ID获取服务
@@ -193,12 +237,12 @@ func (s *ServiceService) ListServices(ctx context.Context, req *model.ServiceLis
 	var serviceStatuses []model.ServiceStatusModel
 	for _, service := range services {
 		status := s.buildServiceStatus(service, portList)
-		
+
 		// 按状态过滤
 		if req.Status != nil && status.Status != *req.Status {
 			continue
 		}
-		
+
 		serviceStatuses = append(serviceStatuses, status)
 	}
 
@@ -247,14 +291,14 @@ func (s *ServiceService) checkPortAvailable(port int64, excludeId int64) error {
 	if excludeId > 0 {
 		query = query.Where("id != ?", excludeId)
 	}
-	
+
 	if err := query.First(&existing).Error; err == nil {
-		return common.NewBusinessError(common.ErrCodePortInUse, 
+		return common.NewBusinessError(common.ErrCodePortInUse,
 			fmt.Sprintf("端口 %d 已被服务 '%s' 占用", port, existing.Name))
 	} else if err != gorm.ErrRecordNotFound {
 		return common.WrapError(common.ErrCodeDatabaseError, "检查端口占用失败", err)
 	}
-	
+
 	return nil
 }
 
@@ -265,14 +309,14 @@ func (s *ServiceService) checkNameAvailable(name string, excludeId int64) error 
 	if excludeId > 0 {
 		query = query.Where("id != ?", excludeId)
 	}
-	
+
 	if err := query.First(&existing).Error; err == nil {
-		return common.NewBusinessError(common.ErrCodeInvalidParam, 
+		return common.NewBusinessError(common.ErrCodeInvalidParam,
 			fmt.Sprintf("服务名称 '%s' 已存在", name))
 	} else if err != gorm.ErrRecordNotFound {
 		return common.WrapError(common.ErrCodeDatabaseError, "检查服务名称失败", err)
 	}
-	
+
 	return nil
 }
 
