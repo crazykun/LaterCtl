@@ -5,7 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"go_service/app/config"
+	"later_ctl/app/config"
 	"io"
 	"log"
 	"net/http"

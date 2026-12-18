@@ -226,7 +226,7 @@ func InitConfig(configFile string) error {
 // setDefaults 设置默认配置值
 func setDefaults() {
 	// 应用默认配置
-	viper.SetDefault("app.name", "go_service")
+	viper.SetDefault("app.name", "later_ctl")
 	viper.SetDefault("app.mode", "debug")
 	viper.SetDefault("app.version", "1.0.0")
 	viper.SetDefault("app.environment", "development")
@@ -359,7 +359,7 @@ func createDefaultConfig(configFile string) error {
 	defaultConfig := `# Go服务管理工具配置文件
 
 app:
-  name: "go_service"
+  name: "later_ctl"
   mode: "debug"
   version: "1.0.0"
   environment: "development"

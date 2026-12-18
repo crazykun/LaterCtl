@@ -1,7 +1,7 @@
 package main
 
 import (
-	"go_service/app"
+	"later_ctl/app"
 )
 
 func main() {
