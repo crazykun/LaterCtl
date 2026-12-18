@@ -100,3 +100,64 @@ func TestNormalizeServiceTemplates(t *testing.T) {
 		}
 	}
 }
+
+func TestSaveBasicValidation(t *testing.T) {
+	svc := NewSettingsService(nil)
+	validApp := AppSettings{Name: "later_ctl", Mode: "debug", Version: "1.0.0", Environment: "development"}
+	validServer := ServerSettings{Host: "127.0.0.1", Port: "10000", ReadTimeoutSeconds: 30, WriteTimeoutSeconds: 30, IdleTimeoutSeconds: 60}
+
+	cases := []struct {
+		name   string
+		req    SaveBasicSettingsRequest
+		wantIn string
+	}{
+		{
+			name:   "empty name",
+			req:    SaveBasicSettingsRequest{App: AppSettings{Mode: "debug"}, Server: validServer},
+			wantIn: "应用名称",
+		},
+		{
+			name:   "invalid mode",
+			req:    SaveBasicSettingsRequest{App: AppSettings{Name: "later_ctl", Mode: "prod"}, Server: validServer},
+			wantIn: "运行模式",
+		},
+		{
+			name:   "invalid port",
+			req:    SaveBasicSettingsRequest{App: validApp, Server: ServerSettings{Host: "127.0.0.1", Port: "70000"}},
+			wantIn: "服务端口",
+		},
+		{
+			name:   "negative timeout",
+			req:    SaveBasicSettingsRequest{App: validApp, Server: ServerSettings{Host: "127.0.0.1", Port: "10000", ReadTimeoutSeconds: -1}},
+			wantIn: "读超时",
+		},
+	}
+	for _, c := range cases {
+		err := svc.SaveBasic(&c.req)
+		if err == nil || !strings.Contains(err.Error(), c.wantIn) {
+			t.Errorf("%s: err = %v, want contains %q", c.name, err, c.wantIn)
+		}
+	}
+}
+
+func TestSaveWebhookValidation(t *testing.T) {
+	oldConfig := config.GlobalConfig
+	config.GlobalConfig = &config.Config{}
+	defer func() { config.GlobalConfig = oldConfig }()
+
+	svc := NewSettingsService(nil)
+	err := svc.SaveWebhook(&SaveWebhookSettingsRequest{Enabled: true, Branch: "dev", TimeoutSeconds: 60})
+	if err == nil || !strings.Contains(err.Error(), "secret_token") {
+		t.Fatalf("expected missing secret_token error, got %v", err)
+	}
+
+	err = svc.SaveWebhook(&SaveWebhookSettingsRequest{
+		Enabled:        true,
+		SecretToken:    "token",
+		Branch:         "dev",
+		TimeoutSeconds: 3601,
+	})
+	if err == nil || !strings.Contains(err.Error(), "3600") {
+		t.Fatalf("expected timeout limit error, got %v", err)
+	}
+}

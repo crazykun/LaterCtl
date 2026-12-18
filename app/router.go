@@ -41,6 +41,15 @@ func (s *handlerSwitcher) Set(h http.Handler) {
 func RunHttp() {
 	global.InitConfig()
 
+	var startupErr error
+	if err := global.InitDatabase(); err != nil {
+		startupErr = err
+	} else if err := global.CheckDatabaseTables(); err != nil {
+		startupErr = err
+	} else {
+		applyDatabaseRuntimeConfig()
+	}
+
 	// 设置Gin模式
 	if config.GlobalConfig.App.Mode == "release" {
 		gin.SetMode(gin.ReleaseMode)
@@ -48,18 +57,11 @@ func RunHttp() {
 
 	host := config.GlobalConfig.Server.Host
 	if host == "" {
-		host = "127.0.0.1"
+		host = "0.0.0.0"
 	}
 	addr := net.JoinHostPort(host, config.GlobalConfig.Server.Port)
 
 	var handler http.Handler
-	var startupErr error
-	if err := global.InitDatabase(); err != nil {
-		startupErr = err
-	} else if err := global.CheckDatabaseTables(); err != nil {
-		startupErr = err
-	}
-
 	if startupErr == nil {
 		handler = buildMainRouter()
 		log.Printf("服务管理工具启动成功，访问地址: http://%s", addr)
@@ -67,6 +69,7 @@ func RunHttp() {
 		log.Printf("数据库未就绪: %v，进入初始化模式，访问地址: http://%s", startupErr, addr)
 		switcher := &handlerSwitcher{}
 		initService := service.NewInitService(func() {
+			applyDatabaseRuntimeConfig()
 			switcher.Set(buildMainRouter())
 			log.Printf("数据库初始化完成，已切换到正常模式")
 		})
@@ -77,6 +80,22 @@ func RunHttp() {
 	if err := http.ListenAndServe(addr, handler); err != nil {
 		log.Fatalf("启动HTTP服务失败: %v", err)
 	}
+}
+
+// applyDatabaseRuntimeConfig 从数据库加载关键配置，并在配置文件热加载后重新应用数据库配置
+func applyDatabaseRuntimeConfig() {
+	db := global.GetDefaultDb()
+	if db == nil || config.GlobalConfig == nil {
+		return
+	}
+	if err := service.LoadRuntimeConfigFromDB(db); err != nil {
+		log.Printf("从数据库加载配置失败，继续使用配置文件配置: %v", err)
+	}
+	config.RegisterReloadHook(func(cfg *config.Config) {
+		if err := service.ApplyDatabaseConfig(global.GetDefaultDb(), cfg); err != nil {
+			log.Printf("配置文件变更后应用数据库配置失败: %v", err)
+		}
+	})
 }
 
 // newBaseRouter 创建带通用中间件的基础路由
@@ -121,7 +140,24 @@ func buildInitRouter(initController *controller.InitController) *gin.Engine {
 		api.POST("/init", initController.Initialize)
 	}
 
+	// 数据库未初始化时也允许进入配置面板修改配置
+	registerSettingsRoutes(r, api, controller.NewSettingsController())
+
 	return r
+}
+
+// registerSettingsRoutes 注册配置面板页面与接口
+func registerSettingsRoutes(r *gin.Engine, api *gin.RouterGroup, settingsController *controller.SettingsController) {
+	r.GET("/settings", settingsController.Index)
+
+	api.GET("/settings", settingsController.Get)
+	api.GET("/settings/templates", settingsController.GetTemplates)
+	api.POST("/settings/basic", settingsController.SaveBasic)
+	api.POST("/settings/database", settingsController.SaveDatabase)
+	api.POST("/settings/webhook", settingsController.SaveWebhook)
+	api.POST("/settings/notify", settingsController.SaveNotify)
+	api.POST("/settings/notify/test", settingsController.TestNotify)
+	api.POST("/settings/templates", settingsController.SaveTemplates)
 }
 
 // buildMainRouter 正常模式路由
@@ -129,9 +165,7 @@ func buildMainRouter() *gin.Engine {
 	r := newBaseRouter()
 
 	// 首页
-	settingsController := controller.NewSettingsController()
 	r.GET("/", controller.NewServiceController().Index)
-	r.GET("/settings", settingsController.Index)
 
 	// API路由组
 	api := r.Group("/api/v1")
@@ -174,14 +208,9 @@ func buildMainRouter() *gin.Engine {
 			webhookController := controller.NewWebhookController()
 			webhook.POST("/gitlab/:id", webhookController.GitLab)
 		}
-
-		// 系统配置
-		api.GET("/settings", settingsController.Get)
-		api.GET("/settings/templates", settingsController.GetTemplates)
-		api.POST("/settings/notify", settingsController.SaveNotify)
-		api.POST("/settings/notify/test", settingsController.TestNotify)
-		api.POST("/settings/templates", settingsController.SaveTemplates)
 	}
+
+	registerSettingsRoutes(r, api, controller.NewSettingsController())
 
 	return r
 }
