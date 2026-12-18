@@ -1,0 +1,302 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"go_service/app/config"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func TestDetectNotifyChannel(t *testing.T) {
+	cases := []struct {
+		url     string
+		want    NotifyChannel
+		wantErr bool
+	}{
+		{"https://open.feishu.cn/open-apis/bot/v2/hook/abc", NotifyChannelFeishu, false},
+		{"https://open.larksuite.com/open-apis/bot/v2/hook/abc", NotifyChannelFeishu, false},
+		{"https://oapi.dingtalk.com/robot/send?access_token=abc", NotifyChannelDingTalk, false},
+		{"https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=abc", NotifyChannelWeCom, false},
+		{"http://127.0.0.1:8080/open-apis/bot/v2/hook/abc", NotifyChannelFeishu, false},
+		{"https://example.com/unknown", "", true},
+		{"ftp://open.feishu.cn/open-apis/bot/v2/hook/abc", "", true},
+		{"not-a-url", "", true},
+	}
+	for _, c := range cases {
+		got, err := detectNotifyChannel(c.url)
+		if c.wantErr {
+			if err == nil {
+				t.Errorf("detectNotifyChannel(%q) expected error, got %q", c.url, got)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("detectNotifyChannel(%q) unexpected error: %v", c.url, err)
+			continue
+		}
+		if got != c.want {
+			t.Errorf("detectNotifyChannel(%q) = %q, want %q", c.url, got, c.want)
+		}
+	}
+}
+
+func TestRenderNotifyMessage(t *testing.T) {
+	data := prepareNotifyData(NotifyData{
+		ServiceId:    1,
+		ServiceName:  "my-app",
+		Branch:       "dev",
+		CommitSha:    "abcdef1234567890",
+		ReleaseNotes: "修复登录问题",
+		Action:       "restart",
+		Status:       "success",
+	})
+	data.TaskUrl = "https://github.com/owner/repo/commit/abcdef1234567890/checks"
+
+	msg, err := renderNotifyMessage("", data)
+	if err != nil {
+		t.Fatalf("renderNotifyMessage failed: %v", err)
+	}
+	for _, want := range []string{
+		"任务编号: [abcdef12](https://github.com/owner/repo/commit/abcdef1234567890/checks)",
+		"发版说明: 修复登录问题",
+		"my-app", "dev", "重启服务", "发布状态: 成功",
+	} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("default message missing %q:\n%s", want, msg)
+		}
+	}
+
+	msg, err = renderNotifyMessage("服务={{.ServiceName}} 状态={{.StatusText}}", data)
+	if err != nil {
+		t.Fatalf("custom template failed: %v", err)
+	}
+	if msg != "服务=my-app 状态=成功" {
+		t.Fatalf("unexpected custom template output: %q", msg)
+	}
+
+	if _, err := renderNotifyMessage("{{.ServiceName", data); err == nil {
+		t.Fatal("expected error for invalid template")
+	}
+}
+
+func TestBuildTaskURL(t *testing.T) {
+	data := prepareNotifyData(NotifyData{
+		ServiceName: "my-app",
+		CommitSha:   "abcdef1234567890",
+		ProjectPath: "owner/repo",
+		ProjectUrl:  "https://github.com/owner/repo",
+	})
+
+	// 自定义模板
+	url := buildTaskURL(data, "https://github.com/{{.ProjectPath}}/actions?branch={{.Branch}}")
+	if url != "https://github.com/owner/repo/actions?branch=" {
+		t.Fatalf("custom ci url = %q", url)
+	}
+
+	// GitHub 默认回退
+	url = buildTaskURL(data, "")
+	if url != "https://github.com/owner/repo/commit/abcdef1234567890/checks" {
+		t.Fatalf("github fallback ci url = %q", url)
+	}
+
+	// GitLab 默认回退
+	data.ProjectUrl = "https://gitlab.com/group/proj"
+	url = buildTaskURL(data, "")
+	if url != "https://gitlab.com/group/proj/-/commit/abcdef1234567890" {
+		t.Fatalf("gitlab fallback ci url = %q", url)
+	}
+
+	// 无项目地址
+	data.ProjectUrl = ""
+	if url = buildTaskURL(data, ""); url != "" {
+		t.Fatalf("expected empty ci url, got %q", url)
+	}
+}
+
+func TestNotifyServiceSendChannels(t *testing.T) {
+	var feishuCalls, dingtalkCalls, wecomCalls atomic.Int32
+
+	feishuServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		feishuCalls.Add(1)
+		var body map[string]interface{}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("feishu decode: %v", err)
+		}
+		if body["msg_type"] != "interactive" {
+			t.Errorf("feishu msg_type = %v", body["msg_type"])
+		}
+		card, _ := body["card"].(map[string]interface{})
+		header, _ := card["header"].(map[string]interface{})
+		if header["template"] != "green" {
+			t.Errorf("feishu header template = %v", header["template"])
+		}
+		titleObj, _ := header["title"].(map[string]interface{})
+		if !strings.Contains(titleObj["content"].(string), "服务更新成功") {
+			t.Errorf("feishu title = %v", titleObj["content"])
+		}
+		elements, _ := card["elements"].([]interface{})
+		first, _ := elements[0].(map[string]interface{})
+		textObj, _ := first["text"].(map[string]interface{})
+		text, _ := textObj["content"].(string)
+		if !strings.Contains(text, "demo-service") || !strings.Contains(text, "发版说明") {
+			t.Errorf("feishu message missing content: %q", text)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"code":0,"msg":"success"}`))
+	}))
+	defer feishuServer.Close()
+
+	dingtalkServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		dingtalkCalls.Add(1)
+		var body map[string]interface{}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("dingtalk decode: %v", err)
+		}
+		if body["msgtype"] != "markdown" {
+			t.Errorf("dingtalk msgtype = %v", body["msgtype"])
+		}
+		md, _ := body["markdown"].(map[string]interface{})
+		if !strings.Contains(md["title"].(string), "✅") ||
+			!strings.Contains(md["text"].(string), "demo-service") {
+			t.Errorf("dingtalk markdown invalid: %v", md)
+		}
+		_, _ = w.Write([]byte(`{"errcode":0,"errmsg":"ok"}`))
+	}))
+	defer dingtalkServer.Close()
+
+	wecomServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		wecomCalls.Add(1)
+		var body map[string]interface{}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("wecom decode: %v", err)
+		}
+		if body["msgtype"] != "markdown" {
+			t.Errorf("wecom msgtype = %v", body["msgtype"])
+		}
+		md, _ := body["markdown"].(map[string]interface{})
+		content, _ := md["content"].(string)
+		if !strings.Contains(content, `<font color="info">`) ||
+			!strings.Contains(content, "demo-service") {
+			t.Errorf("wecom markdown invalid: %v", md)
+		}
+		_, _ = w.Write([]byte(`{"errcode":0,"errmsg":"ok"}`))
+	}))
+	defer wecomServer.Close()
+
+	cfg := &config.NotifyConfig{
+		Enabled: true,
+		URLs: []string{
+			feishuServer.URL + "/open-apis/bot/v2/hook/test",
+			dingtalkServer.URL + "/robot/send?access_token=test",
+			wecomServer.URL + "/cgi-bin/webhook/send?key=test",
+		},
+		CIURLTemplate: "https://github.com/{{.ProjectPath}}/actions",
+		Timeout:       2 * time.Second,
+	}
+
+	errs := NewNotifyService().Send(context.Background(), NotifyData{
+		ServiceId:    1,
+		ServiceName:  "demo-service",
+		Branch:       "dev",
+		CommitSha:    "abcdef1234567890",
+		ProjectPath:  "owner/repo",
+		ProjectUrl:   "https://github.com/owner/repo",
+		ReleaseNotes: "修复bug",
+		Action:       "restart",
+		Status:       "success",
+	}, cfg)
+	if len(errs) != 0 {
+		t.Fatalf("Send returned errors: %v", errs)
+	}
+	if feishuCalls.Load() != 1 || dingtalkCalls.Load() != 1 || wecomCalls.Load() != 1 {
+		t.Fatalf("unexpected call counts: feishu=%d dingtalk=%d wecom=%d",
+			feishuCalls.Load(), dingtalkCalls.Load(), wecomCalls.Load())
+	}
+}
+
+func TestBuildNotifyPayloadFailureColors(t *testing.T) {
+	feishuPayload, err := buildNotifyPayload(NotifyChannelFeishu, "服务更新失败 - demo", "body", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var feishu struct {
+		Card struct {
+			Header struct {
+				Template string `json:"template"`
+			} `json:"header"`
+		} `json:"card"`
+	}
+	if err := json.Unmarshal(feishuPayload, &feishu); err != nil {
+		t.Fatal(err)
+	}
+	if feishu.Card.Header.Template != "red" {
+		t.Fatalf("feishu failure template = %q", feishu.Card.Header.Template)
+	}
+
+	dingPayload, err := buildNotifyPayload(NotifyChannelDingTalk, "服务更新失败 - demo", "body", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ding struct {
+		Markdown struct {
+			Title string `json:"title"`
+		} `json:"markdown"`
+	}
+	if err := json.Unmarshal(dingPayload, &ding); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(ding.Markdown.Title, "❌") {
+		t.Fatalf("dingtalk failure title = %q", ding.Markdown.Title)
+	}
+
+	wecomPayload, err := buildNotifyPayload(NotifyChannelWeCom, "服务更新失败 - demo", "body", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wecom struct {
+		Markdown struct {
+			Content string `json:"content"`
+		} `json:"markdown"`
+	}
+	if err := json.Unmarshal(wecomPayload, &wecom); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(wecom.Markdown.Content, `color="warning"`) || !strings.Contains(wecom.Markdown.Content, "❌") {
+		t.Fatalf("wecom failure content = %q", wecom.Markdown.Content)
+	}
+}
+
+func TestNotifyServiceSendErrors(t *testing.T) {
+	badResponseServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"code":19001,"msg":"param invalid"}`))
+	}))
+	defer badResponseServer.Close()
+
+	svc := NewNotifyService()
+	data := NotifyData{ServiceName: "demo", Action: "restart", Status: "success"}
+
+	// 飞书返回非0 code应视为失败
+	errs := svc.Send(context.Background(), data, &config.NotifyConfig{
+		Enabled: true,
+		URLs:    []string{badResponseServer.URL + "/open-apis/bot/v2/hook/test"},
+		Timeout: 2 * time.Second,
+	})
+	if len(errs) != 1 || !strings.Contains(errs[0].Error(), "飞书返回错误") {
+		t.Fatalf("expected feishu business error, got: %v", errs)
+	}
+
+	// 未知渠道应返回错误
+	errs = svc.Send(context.Background(), data, &config.NotifyConfig{
+		Enabled: true,
+		URLs:    []string{badResponseServer.URL + "/unknown"},
+		Timeout: 2 * time.Second,
+	})
+	if len(errs) != 1 || !strings.Contains(errs[0].Error(), "无法识别的通知渠道") {
+		t.Fatalf("expected unknown channel error, got: %v", errs)
+	}
+}
