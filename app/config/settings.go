@@ -54,6 +54,57 @@ func UpdateNotifyConfig(cfg NotifyConfig) error {
 	return nil
 }
 
+// UpdateBasicConfig 将应用与服务器配置写回配置文件并同步到内存配置
+func UpdateBasicConfig(app AppConfig, server ServerConfig) error {
+	err := updateConfigFile(func(root *yaml.Node) error {
+		doc := root.Content[0]
+
+		appNode := ensureMappingChild(doc, "app")
+		setScalarChild(appNode, "name", app.Name, "!!str")
+		setScalarChild(appNode, "mode", app.Mode, "!!str")
+		setScalarChild(appNode, "version", app.Version, "!!str")
+		setScalarChild(appNode, "environment", app.Environment, "!!str")
+
+		serverNode := ensureMappingChild(doc, "server")
+		setScalarChild(serverNode, "host", server.Host, "!!str")
+		setScalarChild(serverNode, "port", server.Port, "!!str")
+		setScalarChild(serverNode, "read_timeout", server.ReadTimeout.String(), "!!str")
+		setScalarChild(serverNode, "write_timeout", server.WriteTimeout.String(), "!!str")
+		setScalarChild(serverNode, "idle_timeout", server.IdleTimeout.String(), "!!str")
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+
+	if GlobalConfig != nil {
+		GlobalConfig.App = app
+		GlobalConfig.Server = server
+	}
+	return nil
+}
+
+// UpdateWebhookConfig 将 Webhook 配置写回配置文件并同步到内存配置
+func UpdateWebhookConfig(cfg WebhookConfig) error {
+	err := updateConfigFile(func(root *yaml.Node) error {
+		doc := root.Content[0]
+		node := ensureMappingChild(doc, "webhook")
+		setScalarChild(node, "enabled", strconv.FormatBool(cfg.Enabled), "!!bool")
+		setScalarChild(node, "secret_token", cfg.SecretToken, "!!str")
+		setScalarChild(node, "branch", cfg.Branch, "!!str")
+		setScalarChild(node, "timeout", cfg.Timeout.String(), "!!str")
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+
+	if GlobalConfig != nil {
+		GlobalConfig.Webhook = cfg
+	}
+	return nil
+}
+
 // UpdateServiceTemplates 将通用启动脚本模板写回配置文件并同步到内存配置
 func UpdateServiceTemplates(templates []ServiceTemplateConfig) error {
 	copied := make([]ServiceTemplateConfig, len(templates))

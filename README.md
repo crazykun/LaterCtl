@@ -1,6 +1,6 @@
 # LaterCtl 服务管理工具
 
-基于 Go + Gin + GORM + Viper 的本地长驻进程 Web 控制台与 REST API。每个服务记录在 MySQL 的 `ctl_service` 表中，定义工作目录、端口和启动 / 关闭 / 重启命令；运行状态通过配置端口是否监听判断，操作日志写入 `ctl_service_log`。
+基于 Go + Gin + GORM + Viper 的本地长驻进程 Web 控制台与 REST API。每个服务记录在 MySQL 的 `ctl_service` 表中，定义工作目录、端口和启动 / 关闭 / 重启命令；运行状态通过配置端口是否监听判断，操作日志写入 `ctl_service_log`，应用 / 服务器 / Webhook / 通知 / 启动模板等关键配置存入 `ctl_config` 配置表。
 
 ## ✨ 功能特性
 
@@ -10,7 +10,7 @@
 - **首次初始化**：数据库不可用或数据表不存在时自动进入初始化页面，自动建库建表并写回配置，无需重启切换
 - **GitLab Webhook 自动部署**：校验 Token 与分支，自动 `git pull --ff-only` 并重启 / 启动服务，支持重复提交去重
 - **消息通知**：自动识别飞书 / 钉钉 / 企业微信机器人，支持消息模板、任务编号 CI 链接、发版说明，成功 / 失败使用不同颜色标题
-- **系统配置页**：在线配置机器人通知与通用启动脚本模板，添加 / 编辑服务时可一键应用模板
+- **配置面板**：`/settings` 页面在线修改基础配置、数据库、Webhook、机器人通知与启动脚本模板，关键配置写入数据库 `ctl_config` 表（数据库连接配置写入 `config.yml`）；添加 / 编辑服务时可一键应用模板
 - **操作日志**：操作结果异步批量写入 `ctl_service_log`
 
 ## 🚀 快速开始
@@ -32,7 +32,7 @@ cd LaterCtl
 
 2. **准备数据库**
 
-首次启动可直接运行，程序会进入初始化页面自动创建 `later_ctl` 数据库和 `ctl_service`、`ctl_service_log` 表；也可以手动导入：
+首次启动可直接运行，程序会进入初始化页面自动创建 `later_ctl` 数据库和 `ctl_service`、`ctl_service_log`、`ctl_config` 表；也可以手动导入：
 
 ```bash
 mysql -u root -p -e "CREATE DATABASE later_ctl CHARACTER SET utf8mb4;"
@@ -58,7 +58,7 @@ chmod +x restart.sh
 ./restart.sh
 ```
 
-默认访问地址：`http://127.0.0.1:10000`。如需局域网访问，将 `config.yml` 中 `server.host` 改为 `0.0.0.0` 后重启。
+默认访问地址：`http://127.0.0.1:10000`（默认监听 `0.0.0.0`，可通过局域网 IP 访问）。
 
 ## 📖 使用说明
 
@@ -69,15 +69,22 @@ chmod +x restart.sh
 1. 启动服务（如 `go run .`）
 2. 浏览器打开 `http://127.0.0.1:10000`
 3. 填写 MySQL 主机、端口、用户名、密码和数据库名（可先点击“测试连接”）
-4. 点击“初始化并进入控制台”：自动创建 `later_ctl` 数据库、`ctl_service` / `ctl_service_log` 表，将配置写回 `config.yml`，并直接切换到主控制台，无需重启
+4. 点击“初始化并进入控制台”：自动创建 `later_ctl` 数据库、`ctl_service` / `ctl_service_log` / `ctl_config` 表，将数据库连接配置写回 `config.yml`，并直接切换到主控制台，无需重启
 
 初始化接口仅在数据库未就绪时可用，初始化完成后自动关闭。
 
 ### 系统配置
 
-访问 `http://127.0.0.1:10000/settings`（或主控制台右上角“配置”）可在线配置：
+访问 `http://127.0.0.1:10000/settings`（或主控制台右上角“配置”）可直接在页面修改配置：
 
-- **Webhook 机器人通知**：启用开关、机器人地址（飞书 / 钉钉 / 企业微信，自动识别渠道）、CI 地址模板、消息模板、发送超时，支持「发送测试消息」；保存后写回 `config.yml`
+- 应用、服务器、Webhook、消息通知、启动脚本模板等关键配置保存在数据库 `ctl_config` 表中（表为空时首次启动会用 `config.yml` 当前值初始化）
+- 数据库连接配置仍保存在 `config.yml` 中（用于启动时连接数据库）；初始化模式或数据库不可用时，配置面板会回退写入 `config.yml`
+- 配置文件热加载时会重新应用数据库中的关键配置，避免被 `config.yml` 覆盖
+
+- **基础配置**：应用名称、运行模式、版本、运行环境、监听地址与端口、读 / 写 / 空闲超时（监听地址、端口、运行模式需重启生效；局域网访问可将监听地址设为 `0.0.0.0`）
+- **数据库配置**：主机、端口、用户名、密码、数据库名；密码不回显，留空表示保持不变，可勾选「清空密码」；修改后需重启生效
+- **Webhook 配置**：启用开关、Secret Token（不回显，留空保持不变）、允许分支、超时时间
+- **Webhook 机器人通知**：启用开关、机器人地址（飞书 / 钉钉 / 企业微信，自动识别渠道）、CI 地址模板、消息模板、发送超时，支持「发送测试消息」
 - **通用启动脚本模板**：维护模板名称、启动 / 关闭 / 重启命令；添加或编辑服务时可点击「快速模板」一键填充
 
 默认内置模板：
@@ -234,8 +241,11 @@ curl -X POST http://localhost:10000/api/v1/batch/stop-all
 
 #### 系统配置 / 初始化 / Webhook
 
-- `GET /api/v1/settings`：获取通知与启动模板配置
+- `GET /api/v1/settings`：获取全部页面配置
 - `GET /api/v1/settings/templates`：获取启动脚本模板
+- `POST /api/v1/settings/basic`：保存应用与服务器配置
+- `POST /api/v1/settings/database`：保存数据库配置
+- `POST /api/v1/settings/webhook`：保存 Webhook 配置
 - `POST /api/v1/settings/notify`：保存通知机器人配置
 - `POST /api/v1/settings/notify/test`：发送测试通知
 - `POST /api/v1/settings/templates`：保存启动脚本模板
@@ -254,7 +264,7 @@ app:
   environment: development
 
 server:
-  host: 127.0.0.1 # 局域网访问改为 0.0.0.0
+  host: 0.0.0.0 # 默认监听所有网卡
   port: 10000
   read_timeout: 30s
   write_timeout: 30s
