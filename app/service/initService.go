@@ -183,7 +183,7 @@ func (s *InitService) createDatabaseAndTables(ctx context.Context, req *InitData
 		return common.WrapError(common.ErrCodeDatabaseError, "连接目标数据库失败", err)
 	}
 
-	for _, stmt := range []string{createServiceTableSQL, createServiceLogTableSQL} {
+	for _, stmt := range []string{createServiceTableSQL, createServiceLogTableSQL, createConfigTableSQL} {
 		if _, err := targetDB.ExecContext(targetCtx, stmt); err != nil {
 			return common.WrapError(common.ErrCodeDatabaseError, "初始化数据表失败", err)
 		}

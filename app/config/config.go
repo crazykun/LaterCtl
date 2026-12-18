@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/fsnotify/fsnotify"
@@ -153,9 +154,32 @@ type SecurityConfig struct {
 }
 
 var (
-	GlobalConfig *Config
-	configPath   string
+	GlobalConfig  *Config
+	configPath    string
+	reloadHooksMu sync.RWMutex
+	reloadHooks   []func(*Config)
 )
+
+// RegisterReloadHook 注册配置文件热加载后执行的钩子（例如重新应用数据库中的配置）
+func RegisterReloadHook(hook func(*Config)) {
+	if hook == nil {
+		return
+	}
+	reloadHooksMu.Lock()
+	reloadHooks = append(reloadHooks, hook)
+	reloadHooksMu.Unlock()
+}
+
+func applyReloadHooks(cfg *Config) {
+	reloadHooksMu.RLock()
+	hooks := make([]func(*Config), len(reloadHooks))
+	copy(hooks, reloadHooks)
+	reloadHooksMu.RUnlock()
+
+	for _, hook := range hooks {
+		hook(cfg)
+	}
+}
 
 // InitConfig 初始化配置 - 优化版本
 func InitConfig(configFile string) error {
@@ -213,6 +237,9 @@ func InitConfig(configFile string) error {
 			return
 		}
 
+		// 应用数据库配置覆盖（如已启用）
+		applyReloadHooks(newConfig)
+
 		GlobalConfig = newConfig
 		fmt.Printf("配置重新加载成功\n")
 
@@ -232,7 +259,7 @@ func setDefaults() {
 	viper.SetDefault("app.environment", "development")
 
 	// 服务器默认配置
-	viper.SetDefault("server.host", "127.0.0.1")
+	viper.SetDefault("server.host", "0.0.0.0")
 	viper.SetDefault("server.port", "10000")
 	viper.SetDefault("server.read_timeout", "30s")
 	viper.SetDefault("server.write_timeout", "30s")
@@ -365,7 +392,7 @@ app:
   environment: "development"
 
 server:
-  host: "127.0.0.1"
+  host: "0.0.0.0"
   port: "10000"
   read_timeout: "30s"
   write_timeout: "30s"
