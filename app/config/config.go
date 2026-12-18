@@ -19,7 +19,6 @@ type Config struct {
 	Log              LogConfig                 `mapstructure:"log"`
 	Monitor          MonitorConfig             `mapstructure:"monitor"`
 	Security         SecurityConfig            `mapstructure:"security"`
-	Webhook          WebhookConfig             `mapstructure:"webhook"`
 	Notify           NotifyConfig              `mapstructure:"notify"`
 	ServiceTemplates []ServiceTemplateConfig   `mapstructure:"service_templates"`
 }
@@ -85,14 +84,6 @@ type MonitorConfig struct {
 	Timeout         time.Duration `mapstructure:"timeout"`
 	AlertWebhook    string        `mapstructure:"alert_webhook"`
 	RetentionDays   int           `mapstructure:"retention_days"`
-}
-
-// WebhookConfig Webhook配置
-type WebhookConfig struct {
-	Enabled     bool          `mapstructure:"enabled"`
-	SecretToken string        `mapstructure:"secret_token"`
-	Branch      string        `mapstructure:"branch"`
-	Timeout     time.Duration `mapstructure:"timeout"`
 }
 
 // NotifyConfig 消息通知配置
@@ -297,12 +288,6 @@ func setDefaults() {
 	viper.SetDefault("security.rate_limit_rps", 100)
 	viper.SetDefault("security.tls_enabled", false)
 
-	// Webhook默认配置
-	viper.SetDefault("webhook.enabled", false)
-	viper.SetDefault("webhook.secret_token", "")
-	viper.SetDefault("webhook.branch", "dev")
-	viper.SetDefault("webhook.timeout", "60s")
-
 	// 消息通知默认配置
 	viper.SetDefault("notify.enabled", false)
 	viper.SetDefault("notify.urls", []string{})
@@ -336,11 +321,6 @@ func validateConfig(cfg *Config) error {
 
 	if cfg.Security.TLSEnabled && (cfg.Security.CertFile == "" || cfg.Security.KeyFile == "") {
 		return fmt.Errorf("启用TLS时必须配置证书文件")
-	}
-
-	// 验证Webhook配置
-	if cfg.Webhook.Enabled && cfg.Webhook.SecretToken == "" {
-		return fmt.Errorf("启用Webhook时必须配置secret_token")
 	}
 
 	return nil
@@ -438,12 +418,6 @@ security:
   tls_enabled: false
   cert_file: ""
   key_file: ""
-
-webhook:
-  enabled: false
-  secret_token: ""
-  branch: "dev"
-  timeout: "60s"
 
 notify:
   enabled: false

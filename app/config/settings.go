@@ -84,27 +84,6 @@ func UpdateBasicConfig(app AppConfig, server ServerConfig) error {
 	return nil
 }
 
-// UpdateWebhookConfig 将 Webhook 配置写回配置文件并同步到内存配置
-func UpdateWebhookConfig(cfg WebhookConfig) error {
-	err := updateConfigFile(func(root *yaml.Node) error {
-		doc := root.Content[0]
-		node := ensureMappingChild(doc, "webhook")
-		setScalarChild(node, "enabled", strconv.FormatBool(cfg.Enabled), "!!bool")
-		setScalarChild(node, "secret_token", cfg.SecretToken, "!!str")
-		setScalarChild(node, "branch", cfg.Branch, "!!str")
-		setScalarChild(node, "timeout", cfg.Timeout.String(), "!!str")
-		return nil
-	})
-	if err != nil {
-		return err
-	}
-
-	if GlobalConfig != nil {
-		GlobalConfig.Webhook = cfg
-	}
-	return nil
-}
-
 // UpdateServiceTemplates 将通用启动脚本模板写回配置文件并同步到内存配置
 func UpdateServiceTemplates(templates []ServiceTemplateConfig) error {
 	copied := make([]ServiceTemplateConfig, len(templates))

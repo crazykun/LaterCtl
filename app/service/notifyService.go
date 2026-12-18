@@ -5,8 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"later_ctl/app/config"
 	"io"
+	"later_ctl/app/config"
 	"log"
 	"net/http"
 	"net/url"
@@ -71,10 +71,20 @@ func NewNotifyService() *NotifyService {
 
 // NotifyAsync 异步发送通知，不阻塞Webhook主流程
 func (n *NotifyService) NotifyAsync(data NotifyData) {
+	n.NotifyAsyncForService(data, "")
+}
+
+// NotifyAsyncForService 异步发送通知，优先使用项目配置的通知地址
+func (n *NotifyService) NotifyAsyncForService(data NotifyData, serviceURLs string) {
 	if config.GlobalConfig == nil {
 		return
 	}
 	cfg := config.GlobalConfig.Notify
+	urls := parseNotifyURLs(serviceURLs)
+	if len(urls) > 0 {
+		cfg.Enabled = true
+		cfg.URLs = urls
+	}
 	if !cfg.Enabled || len(cfg.URLs) == 0 {
 		return
 	}
@@ -87,6 +97,20 @@ func (n *NotifyService) NotifyAsync(data NotifyData) {
 			log.Printf("消息通知发送完成，失败 %d/%d 条", len(errs), len(cfgCopy.URLs))
 		}
 	}()
+}
+
+func parseNotifyURLs(raw string) []string {
+	parts := strings.FieldsFunc(raw, func(r rune) bool {
+		return r == '\n' || r == '\r' || r == ',' || r == ';' || r == ' ' || r == '\t'
+	})
+	urls := make([]string, 0, len(parts))
+	for _, item := range parts {
+		item = strings.TrimSpace(item)
+		if item != "" {
+			urls = append(urls, item)
+		}
+	}
+	return urls
 }
 
 // Send 向配置的所有机器人地址发送通知

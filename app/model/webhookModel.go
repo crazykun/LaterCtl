@@ -32,6 +32,35 @@ type GitLabRepository struct {
 	Url  string `json:"url"`
 }
 
+// GitHubWebhookPayload GitHub Webhook 请求体（仅保留 push / ping 所需字段）
+type GitHubWebhookPayload struct {
+	Action     string            `json:"action"`
+	Ref        string            `json:"ref"`
+	Before     string            `json:"before"`
+	After      string            `json:"after"`
+	Repository GitHubRepository  `json:"repository"`
+	HeadCommit *GitHubCommitInfo `json:"head_commit"`
+	Zen        string            `json:"zen"`
+	HookId     int64             `json:"hook_id"`
+}
+
+// GitHubRepository GitHub 仓库信息
+type GitHubRepository struct {
+	Id            int64  `json:"id"`
+	Name          string `json:"name"`
+	FullName      string `json:"full_name"`
+	HtmlUrl       string `json:"html_url"`
+	CloneUrl      string `json:"clone_url"`
+	SshUrl        string `json:"ssh_url"`
+	DefaultBranch string `json:"default_branch"`
+}
+
+// GitHubCommitInfo GitHub 提交信息
+type GitHubCommitInfo struct {
+	Id      string `json:"id"`
+	Message string `json:"message"`
+}
+
 // WebhookResult Webhook 处理结果
 type WebhookResult struct {
 	ServiceId     int64  `json:"service_id"`

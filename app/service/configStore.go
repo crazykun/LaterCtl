@@ -16,7 +16,6 @@ import (
 const (
 	configKeyApp       = "app"
 	configKeyServer    = "server"
-	configKeyWebhook   = "webhook"
 	configKeyNotify    = "notify"
 	configKeyTemplates = "service_templates"
 )
@@ -40,10 +39,57 @@ func EnsureConfigTable(db *gorm.DB) error {
 	return db.Exec(createConfigTableSQL).Error
 }
 
+// EnsureRuntimeSchema 确保配置表与服务Webhook字段存在，并为旧服务补齐令牌
+func EnsureRuntimeSchema(db *gorm.DB) error {
+	if err := EnsureConfigTable(db); err != nil {
+		return err
+	}
+
+	migrator := db.Migrator()
+	columns := []struct {
+		field string
+		name  string
+	}{
+		{"WebhookToken", "webhook_token"},
+		{"WebhookBranch", "webhook_branch"},
+		{"NotifyUrls", "notify_urls"},
+	}
+	for _, col := range columns {
+		if !migrator.HasColumn(&model.ServiceModel{}, col.name) {
+			if err := migrator.AddColumn(&model.ServiceModel{}, col.field); err != nil {
+				return fmt.Errorf("补充服务表字段 %s 失败: %w", col.name, err)
+			}
+		}
+	}
+
+	var services []model.ServiceModel
+	if err := db.Where("webhook_token = '' OR webhook_token IS NULL").Find(&services).Error; err != nil {
+		return fmt.Errorf("查询待初始化Webhook令牌的服务失败: %w", err)
+	}
+	for _, svc := range services {
+		token, err := generateWebhookToken()
+		if err != nil {
+			return err
+		}
+		if err := db.Model(&model.ServiceModel{}).Where("id = ?", svc.Id).Update("webhook_token", token).Error; err != nil {
+			return fmt.Errorf("初始化服务 %d Webhook令牌失败: %w", svc.Id, err)
+		}
+	}
+	if err := db.Model(&model.ServiceModel{}).
+		Where("webhook_branch = '' OR webhook_branch IS NULL").
+		Update("webhook_branch", "dev").Error; err != nil {
+		return fmt.Errorf("初始化服务Webhook分支失败: %w", err)
+	}
+	return nil
+}
+
 // LoadRuntimeConfigFromDB 从数据库加载关键配置并写入全局配置，表为空时用当前配置文件配置初始化
 func LoadRuntimeConfigFromDB(db *gorm.DB) error {
 	if db == nil || config.GlobalConfig == nil {
 		return nil
+	}
+	if err := EnsureRuntimeSchema(db); err != nil {
+		return err
 	}
 	return ApplyDatabaseConfig(db, config.GlobalConfig)
 }
@@ -69,7 +115,6 @@ func ApplyDatabaseConfig(db *gorm.DB, cfg *config.Config) error {
 	}{
 		{configKeyApp, "应用配置", cfg.App, &cfg.App},
 		{configKeyServer, "服务器配置", cfg.Server, &cfg.Server},
-		{configKeyWebhook, "Webhook配置", cfg.Webhook, &cfg.Webhook},
 		{configKeyNotify, "消息通知配置", cfg.Notify, &cfg.Notify},
 		{configKeyTemplates, "启动脚本模板", cfg.ServiceTemplates, &cfg.ServiceTemplates},
 	}

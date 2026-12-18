@@ -154,7 +154,6 @@ func registerSettingsRoutes(r *gin.Engine, api *gin.RouterGroup, settingsControl
 	api.GET("/settings/templates", settingsController.GetTemplates)
 	api.POST("/settings/basic", settingsController.SaveBasic)
 	api.POST("/settings/database", settingsController.SaveDatabase)
-	api.POST("/settings/webhook", settingsController.SaveWebhook)
 	api.POST("/settings/notify", settingsController.SaveNotify)
 	api.POST("/settings/notify/test", settingsController.TestNotify)
 	api.POST("/settings/templates", settingsController.SaveTemplates)
@@ -179,6 +178,7 @@ func buildMainRouter() *gin.Engine {
 			services.GET("/findByName/:key", serviceController.FindByName)
 			services.POST("/delete/:id", serviceController.DeleteById)
 			services.GET("/all", serviceController.FindAll)
+			services.GET("/dirs", serviceController.ListDirectories)
 			services.POST("/update", serviceController.Update)
 		}
 
@@ -202,11 +202,11 @@ func buildMainRouter() *gin.Engine {
 			batch.POST("/stop-all", batchController.StopAll)
 		}
 
-		// Webhook
+		// 项目 Webhook（兼容 GitLab / GitHub）
 		webhook := api.Group("/webhook")
 		{
 			webhookController := controller.NewWebhookController()
-			webhook.POST("/gitlab/:id", webhookController.GitLab)
+			webhook.POST("/service/:id/:token", webhookController.Service)
 		}
 	}
 
