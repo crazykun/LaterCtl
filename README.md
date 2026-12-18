@@ -83,9 +83,10 @@ chmod +x restart.sh
 
 - **基础配置**：应用名称、运行模式、版本、运行环境、监听地址与端口、读 / 写 / 空闲超时（监听地址、端口、运行模式需重启生效；局域网访问可将监听地址设为 `0.0.0.0`）
 - **数据库配置**：主机、端口、用户名、密码、数据库名；密码不回显，留空表示保持不变，可勾选「清空密码」；修改后需重启生效
-- **Webhook 配置**：启用开关、Secret Token（不回显，留空保持不变）、允许分支、超时时间
-- **Webhook 机器人通知**：启用开关、机器人地址（飞书 / 钉钉 / 企业微信，自动识别渠道）、CI 地址模板、消息模板、发送超时，支持「发送测试消息」
+- **默认机器人通知**：启用开关、默认机器人地址（飞书 / 钉钉 / 企业微信，自动识别渠道）、CI 地址模板、消息模板、发送超时，支持「发送测试消息」；单个项目配置的通知地址优先于这里的默认地址
 - **通用启动脚本模板**：维护模板名称、启动 / 关闭 / 重启命令；添加或编辑服务时可点击「快速模板」一键填充
+- **项目目录选择**：添加 / 编辑服务时可点击「选择目录」浏览服务器目录（默认根目录 `/data/wwwroot`），目录项会标记是否为 Git 仓库
+- **项目 Webhook**：每个服务自动生成独立 Webhook 令牌与地址，支持复制；可配置允许分支与项目级通知机器人地址
 
 默认内置模板：
 
@@ -104,22 +105,28 @@ nohup ./your-app >> ./app.log 2>&1 &
 
 模板保存在 `config.yml` 的 `service_templates` 中，可随时在配置页面或直接编辑配置文件调整。
 
-### GitLab Webhook 自动部署
+### 项目 Webhook 自动部署（GitLab / GitHub）
 
-在 `config.yml` 中启用 Webhook：
+Webhook 配置已从全局配置迁移到每个服务项目：
 
-```yaml
-webhook:
-  enabled: true
-  secret_token: "your-secret-token" # 需与 GitLab Webhook 的 Secret token 一致
-  branch: "dev"                     # 只允许触发的分支，留空时匹配服务目录当前检出分支
-  timeout: 60s                      # git pull 超时时间
-```
+- 每个服务自动生成独立的 `webhook_token`，Webhook 地址为：  
+  `http://<服务管理工具地址>:10000/api/v1/webhook/service/<service_id>/<webhook_token>`
+- 在服务列表点击「Webhook」可一键复制；编辑服务弹窗中也可查看、复制地址
+- 每个服务可单独配置：
+  - **Webhook 分支**：默认 `dev`，留空表示匹配服务目录当前检出分支
+  - **通知 Webhook**：每行一个机器人地址，配置后该项目更新成功 / 失败会发送到这些地址（优先于系统默认机器人）
+- 手动填写目录时也可使用「选择目录」按钮浏览服务器 `/data/wwwroot` 下的目录
 
-在 GitLab 项目 **Settings → Webhooks** 中配置：
+GitHub 仓库配置 **Settings → Webhooks → Add webhook**：
 
-- **URL**: `http://<服务管理工具地址>:10000/api/v1/webhook/gitlab/<service_id>`
-- **Secret token**: 与 `webhook.secret_token` 一致
+- **Payload URL**: 复制项目 Webhook 地址
+- **Content type**: `application/json`
+- **Secret**: 可选；如填写请使用该服务的 `webhook_token`（会校验 `X-Hub-Signature-256`）
+- **Trigger**: 勾选 **Just the push event**
+
+GitLab 仓库配置 **Settings → Webhooks**：
+
+- **URL**: 复制项目 Webhook 地址
 - **Trigger**: 勾选 **Push events**
 
 收到 push 事件并通过 Token、分支校验后：
@@ -127,22 +134,29 @@ webhook:
 1. 在服务 `dir` 目录执行 `git pull --ff-only`
 2. 服务正在运行则重启，未运行则启动
 3. 操作结果写入 `ctl_service_log`（`operation = webhook_update`）
-4. 异步发送消息通知（如已配置）
+4. 异步发送成功 / 失败消息通知（项目通知 Webhook 优先，未配置则使用系统默认机器人配置）
 
 手动测试示例：
 
 ```bash
-curl -X POST http://localhost:10000/api/v1/webhook/gitlab/1 \
+# GitLab 风格 payload
+curl -X POST http://localhost:10000/api/v1/webhook/service/1/<webhook_token> \
   -H "Content-Type: application/json" \
-  -H "X-Gitlab-Token: your-secret-token" \
+  -H "X-Gitlab-Token: <webhook_token>" \
   -d '{"object_kind":"push","ref":"refs/heads/dev","after":"abc123","project":{"name":"my-app"}}'
+
+# GitHub 风格 payload
+curl -X POST http://localhost:10000/api/v1/webhook/service/1/<webhook_token> \
+  -H "Content-Type: application/json" \
+  -H "X-GitHub-Event: push" \
+  -d '{"ref":"refs/heads/dev","after":"abc123","repository":{"full_name":"owner/repo","html_url":"https://github.com/owner/repo"}}'
 ```
 
-> 说明：默认只接受 `dev` 分支且要求服务目录当前检出分支也是 `dev`（修改 `webhook.branch` 可调整，留空表示匹配当前检出分支）。重复推送同一 commit 会按 SHA 跳过；失败时返回非 2xx 状态码便于 GitLab 识别。
+> 说明：默认只接受项目配置的分支且要求服务目录当前检出分支也一致。重复推送同一 commit 会按 SHA 跳过；失败时返回非 2xx 状态码便于平台识别。
 
 ### 消息通知（飞书 / 钉钉 / 企业微信）
 
-Webhook 更新服务后会异步发送消息通知，在 `config.yml` 中配置（也可在 `/settings` 页面配置）：
+Webhook 更新服务后会异步发送消息通知。默认机器人地址在 `/settings` 页面或 `config.yml` 中配置；单个项目可在编辑服务时单独配置通知 Webhook 地址（优先使用项目配置）：
 
 ```yaml
 notify:
@@ -245,14 +259,14 @@ curl -X POST http://localhost:10000/api/v1/batch/stop-all
 - `GET /api/v1/settings/templates`：获取启动脚本模板
 - `POST /api/v1/settings/basic`：保存应用与服务器配置
 - `POST /api/v1/settings/database`：保存数据库配置
-- `POST /api/v1/settings/webhook`：保存 Webhook 配置
-- `POST /api/v1/settings/notify`：保存通知机器人配置
+- `POST /api/v1/settings/notify`：保存默认通知机器人配置
 - `POST /api/v1/settings/notify/test`：发送测试通知
 - `POST /api/v1/settings/templates`：保存启动脚本模板
+- `GET /api/v1/service/dirs?path=/data/wwwroot`：列出服务器目录用于选择项目目录
+- `POST /api/v1/webhook/service/:id/:token`：接收项目 Webhook（兼容 GitLab / GitHub push 事件）
 - `GET /api/v1/init/status`：获取初始化配置（仅初始化模式可用）
 - `POST /api/v1/init/test`：测试数据库连接（仅初始化模式可用）
 - `POST /api/v1/init`：执行初始化并切换到主控制台（仅初始化模式可用）
-- `POST /api/v1/webhook/gitlab/:id`：接收 GitLab Push Webhook
 
 ## ⚙️ 配置示例
 
@@ -281,12 +295,6 @@ database:
     maxOpen: 100
     maxLifetime: 1h
     connMaxIdleTime: 10m
-
-webhook:
-  enabled: false
-  secret_token: ""
-  branch: dev
-  timeout: 60s
 
 notify:
   enabled: false
@@ -369,10 +377,11 @@ mysql -h 127.0.0.1 -u root -p later_ctl
 
 确认 `config.yml` 中 `server.host` 已设置为 `0.0.0.0`（或对应内网 IP），并检查服务器防火墙 / 端口放行。
 
-**GitLab Webhook 未触发更新**
+**项目 Webhook 未触发更新**
 
-- 确认 `webhook.enabled: true`，且 GitLab 的 Secret token 与 `webhook.secret_token` 一致
-- 确认推送分支与 `webhook.branch` 一致，且服务目录当前检出分支也是该分支
+- 确认使用了服务列表 / 编辑弹窗中复制的最新 Webhook 地址（含正确的服务 ID 与 Token）
+- 确认推送分支与服务配置的「Webhook 分支」一致，且服务目录当前检出分支也是该分支
+- GitHub 如配置了 Webhook Secret，需与服务 `webhook_token` 保持一致
 - 确认服务 `dir` 是干净的 Git 仓库、具备拉取权限，且没有本地冲突修改
 
 ## 📄 许可证

@@ -33,6 +33,9 @@ const createServiceTableSQL = "CREATE TABLE IF NOT EXISTS `ctl_service` (" +
 	"`max_restart_count` int(11) DEFAULT 3 COMMENT '最大重启次数'," +
 	"`restart_interval` int(11) DEFAULT 30 COMMENT '重启间隔(秒)'," +
 	"`remark` varchar(500) NOT NULL DEFAULT '' COMMENT '备注'," +
+	"`webhook_token` varchar(100) NOT NULL DEFAULT '' COMMENT 'Webhook访问令牌'," +
+	"`webhook_branch` varchar(100) NOT NULL DEFAULT 'dev' COMMENT 'Webhook允许分支'," +
+	"`notify_urls` text COMMENT '通知机器人地址(每行一个)'," +
 	"`created_at` datetime NOT NULL DEFAULT current_timestamp() COMMENT '添加时间'," +
 	"`updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp() COMMENT '修改时间'," +
 	"PRIMARY KEY (`id`)" +

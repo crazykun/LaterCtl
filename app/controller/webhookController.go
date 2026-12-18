@@ -1,10 +1,10 @@
 package controller
 
 import (
+	"io"
 	"later_ctl/app/common"
 	"later_ctl/app/global"
 	"later_ctl/app/service"
-	"io"
 	"net/http"
 	"strconv"
 
@@ -23,11 +23,16 @@ func NewWebhookController() *WebhookController {
 	}
 }
 
-// GitLab 接收 GitLab Webhook push 事件，自动更新项目并重启服务
-func (w *WebhookController) GitLab(c *gin.Context) {
+// Service 接收项目 Webhook（兼容 GitLab / GitHub push 事件）
+func (w *WebhookController) Service(c *gin.Context) {
 	serviceId, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil || serviceId <= 0 {
 		webhookError(c, common.NewBusinessError(common.ErrCodeInvalidParam, "无效的服务ID"))
+		return
+	}
+	token := c.Param("token")
+	if token == "" {
+		webhookError(c, common.NewBusinessError(common.ErrCodePermissionDenied, "缺少Webhook Token"))
 		return
 	}
 
@@ -41,12 +46,13 @@ func (w *WebhookController) GitLab(c *gin.Context) {
 		return
 	}
 
-	result, err := w.webhookService.HandleGitLabPush(
-		c.Request.Context(),
-		serviceId,
-		c.GetHeader("X-Gitlab-Token"),
-		body,
-	)
+	headers := service.WebhookHeaders{
+		GitLabToken:     c.GetHeader("X-Gitlab-Token"),
+		GitHubEvent:     c.GetHeader("X-GitHub-Event"),
+		GitHubSignature: c.GetHeader("X-Hub-Signature-256"),
+	}
+
+	result, err := w.webhookService.HandleServiceWebhook(c.Request.Context(), serviceId, token, headers, body)
 	if err != nil {
 		webhookError(c, err)
 		return
@@ -55,7 +61,7 @@ func (w *WebhookController) GitLab(c *gin.Context) {
 	common.Success(c, result)
 }
 
-// webhookError 返回Webhook错误，使用非2xx状态码便于GitLab识别失败
+// webhookError 返回Webhook错误，使用非2xx状态码便于平台识别失败
 func webhookError(c *gin.Context, err error) {
 	status := http.StatusInternalServerError
 	code := 1

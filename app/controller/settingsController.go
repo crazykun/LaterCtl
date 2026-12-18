@@ -61,20 +61,6 @@ func (s *SettingsController) SaveDatabase(c *gin.Context) {
 	common.Success(c, gin.H{"saved": true})
 }
 
-// SaveWebhook 保存Webhook配置
-func (s *SettingsController) SaveWebhook(c *gin.Context) {
-	var req service.SaveWebhookSettingsRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		common.Error(c, "参数错误: "+err.Error())
-		return
-	}
-	if err := s.settingsService.SaveWebhook(&req); err != nil {
-		common.HandleBusinessError(c, err)
-		return
-	}
-	common.Success(c, gin.H{"saved": true})
-}
-
 // SaveNotify 保存通知机器人配置
 func (s *SettingsController) SaveNotify(c *gin.Context) {
 	var req service.SaveNotifySettingsRequest

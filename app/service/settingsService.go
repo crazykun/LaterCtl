@@ -27,7 +27,6 @@ type SettingsView struct {
 	App       AppSettings                    `json:"app"`
 	Server    ServerSettings                 `json:"server"`
 	Database  DatabaseSettingsView           `json:"database"`
-	Webhook   WebhookSettingsView            `json:"webhook"`
 	Notify    NotifySettingsView             `json:"notify"`
 	Templates []config.ServiceTemplateConfig `json:"templates"`
 }
@@ -58,14 +57,6 @@ type DatabaseSettingsView struct {
 	PasswordSet bool   `json:"password_set"`
 }
 
-// WebhookSettingsView Webhook配置视图
-type WebhookSettingsView struct {
-	Enabled        bool   `json:"enabled"`
-	SecretTokenSet bool   `json:"secret_token_set"`
-	Branch         string `json:"branch"`
-	TimeoutSeconds int    `json:"timeout_seconds"`
-}
-
 // SaveBasicSettingsRequest 保存基础配置请求
 type SaveBasicSettingsRequest struct {
 	App    AppSettings    `json:"app"`
@@ -80,15 +71,6 @@ type SaveDatabaseSettingsRequest struct {
 	Password      string `json:"password"`
 	ClearPassword bool   `json:"clear_password"`
 	Name          string `json:"name"`
-}
-
-// SaveWebhookSettingsRequest 保存Webhook配置请求
-type SaveWebhookSettingsRequest struct {
-	Enabled          bool   `json:"enabled"`
-	SecretToken      string `json:"secret_token"`
-	ClearSecretToken bool   `json:"clear_secret_token"`
-	Branch           string `json:"branch"`
-	TimeoutSeconds   int    `json:"timeout_seconds"`
 }
 
 // SaveNotifySettingsRequest 保存通知配置请求
@@ -128,10 +110,6 @@ func (s *SettingsService) Get() *SettingsView {
 	if notifyTimeout <= 0 {
 		notifyTimeout = 5
 	}
-	webhookTimeout := int(cfg.Webhook.Timeout / time.Second)
-	if webhookTimeout <= 0 {
-		webhookTimeout = 60
-	}
 
 	dbCfg := cfg.Database["default"]
 	return &SettingsView{
@@ -154,12 +132,6 @@ func (s *SettingsService) Get() *SettingsView {
 			User:        dbCfg.User,
 			Name:        dbCfg.Name,
 			PasswordSet: dbCfg.Password != "",
-		},
-		Webhook: WebhookSettingsView{
-			Enabled:        cfg.Webhook.Enabled,
-			SecretTokenSet: cfg.Webhook.SecretToken != "",
-			Branch:         cfg.Webhook.Branch,
-			TimeoutSeconds: webhookTimeout,
 		},
 		Notify: NotifySettingsView{
 			Enabled:        cfg.Notify.Enabled,
@@ -293,45 +265,6 @@ func (s *SettingsService) SaveDatabase(req *SaveDatabaseSettingsRequest) error {
 	}
 
 	return config.UpdateDatabaseConfig(dbCfg)
-}
-
-// SaveWebhook 保存 Webhook 配置
-func (s *SettingsService) SaveWebhook(req *SaveWebhookSettingsRequest) error {
-	cfg := config.WebhookConfig{}
-	if config.GlobalConfig != nil {
-		cfg = config.GlobalConfig.Webhook
-	}
-	cfg.Enabled = req.Enabled
-	cfg.Branch = strings.TrimSpace(req.Branch)
-	if req.SecretToken != "" {
-		cfg.SecretToken = req.SecretToken
-	} else if req.ClearSecretToken {
-		cfg.SecretToken = ""
-	}
-
-	timeoutSeconds := req.TimeoutSeconds
-	if timeoutSeconds <= 0 {
-		timeoutSeconds = 60
-	}
-	if timeoutSeconds > 3600 {
-		return common.NewBusinessError(common.ErrCodeInvalidParam, "Webhook超时时间不能超过3600秒")
-	}
-	cfg.Timeout = time.Duration(timeoutSeconds) * time.Second
-
-	if cfg.Enabled && cfg.SecretToken == "" {
-		return common.NewBusinessError(common.ErrCodeInvalidParam, "启用Webhook时必须配置secret_token")
-	}
-
-	if s.db != nil {
-		if err := saveConfigValue(s.db, configKeyWebhook, cfg, "Webhook配置"); err != nil {
-			return common.WrapError(common.ErrCodeDatabaseError, "保存Webhook配置失败", err)
-		}
-		if config.GlobalConfig != nil {
-			config.GlobalConfig.Webhook = cfg
-		}
-		return nil
-	}
-	return config.UpdateWebhookConfig(cfg)
 }
 
 // SaveNotify 保存消息通知配置

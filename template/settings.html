@@ -206,46 +206,7 @@
         </div>
 
         <div class="panel">
-            <div class="panel-title">Webhook 配置</div>
-            <div class="panel-desc">用于接收 GitLab Push Webhook，自动拉取代码并重启服务。Secret Token 不会回显，留空表示保持不变。</div>
-            <div class="form-grid">
-                <div class="field-row">
-                    <label class="inline-check">
-                        <input type="checkbox" id="webhook_enabled">
-                        <span>启用 Webhook</span>
-                    </label>
-                </div>
-                <div class="field-row">
-                    <label class="field-label">允许分支</label>
-                    <input type="text" id="webhook_branch" class="layui-input" placeholder="dev（留空表示匹配当前检出分支）">
-                </div>
-                <div class="field-row">
-                    <label class="field-label">Secret Token</label>
-                    <input type="password" id="webhook_secret_token" class="layui-input" autocomplete="new-password">
-                </div>
-                <div class="field-row">
-                    <div style="display: flex; align-items: flex-end; gap: 20px;">
-                        <div style="flex: 1;">
-                            <label class="field-label">超时时间（秒）</label>
-                            <input type="number" id="webhook_timeout" class="layui-input" min="1" max="3600">
-                        </div>
-                        <label class="inline-check" style="padding-bottom: 10px;">
-                            <input type="checkbox" id="webhook_clear_secret">
-                            <span>清空 Token</span>
-                        </label>
-                    </div>
-                </div>
-            </div>
-            <div class="actions" style="margin-top: 14px;">
-                <button type="button" class="layui-btn" id="saveWebhookBtn">保存 Webhook 配置</button>
-            </div>
-        </div>
-
-        <div class="panel">
-            <div class="panel-title">Webhook 机器人通知</div>
-            <div class="panel-desc">
-                服务通过 Webhook 更新并重启后会发送消息通知。支持飞书、钉钉和企业微信机器人，程序会根据机器人地址自动识别渠道。
-            </div>
+            <div class="panel-title">默认机器人通知</div>
 
             <div class="field-row">
                 <label class="inline-check">
@@ -379,16 +340,6 @@
             };
         }
 
-        function collectWebhookPayload() {
-            return {
-                enabled: $('#webhook_enabled').is(':checked'),
-                secret_token: $('#webhook_secret_token').val(),
-                clear_secret_token: $('#webhook_clear_secret').is(':checked'),
-                branch: $.trim($('#webhook_branch').val()),
-                timeout_seconds: parseInt($('#webhook_timeout').val(), 10) || 60
-            };
-        }
-
         function collectNotifyPayload() {
             var urls = [];
             $.each(($('#notify_urls').val() || '').split(/\r?\n/), function (_, line) {
@@ -445,10 +396,6 @@
 
             $('#saveDatabaseBtn').on('click', function () {
                 postJson('settings/database', collectDatabasePayload(), '数据库配置已保存，重启后生效');
-            });
-
-            $('#saveWebhookBtn').on('click', function () {
-                postJson('settings/webhook', collectWebhookPayload(), 'Webhook配置已保存');
             });
 
             $('#saveNotifyBtn').on('click', function () {
@@ -531,13 +478,6 @@
                     $('#db_name').val(db.name || '');
                     $('#db_password').val('').attr('placeholder', db.password_set ? '已设置，留空保持不变' : '请输入数据库密码');
                     $('#db_clear_password').prop('checked', false);
-
-                    var webhook = data.webhook || {};
-                    $('#webhook_enabled').prop('checked', !!webhook.enabled);
-                    $('#webhook_branch').val(webhook.branch || '');
-                    $('#webhook_timeout').val(webhook.timeout_seconds || 60);
-                    $('#webhook_secret_token').val('').attr('placeholder', webhook.secret_token_set ? '已设置，留空保持不变' : '请输入 Secret Token');
-                    $('#webhook_clear_secret').prop('checked', false);
 
                     var notify = data.notify || {};
                     $('#notify_enabled').prop('checked', !!notify.enabled);

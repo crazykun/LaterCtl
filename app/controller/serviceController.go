@@ -24,13 +24,23 @@ func (s *ServiceController) Index(c *gin.Context) {
 	c.HTML(200, "index.html", gin.H{})
 }
 
+// ListDirectories 列出服务器目录（用于选择项目目录）
+func (s *ServiceController) ListDirectories(c *gin.Context) {
+	result, err := service.ListDirectories("", c.Query("path"))
+	if err != nil {
+		common.Error(c, err.Error())
+		return
+	}
+	common.Success(c, result)
+}
+
 func (s *ServiceController) Add(c *gin.Context) {
 	var serviceModel model.ServiceModel
 	if err := c.ShouldBindJSON(&serviceModel); err != nil {
 		common.Error(c, "参数异常: "+err.Error())
 		return
 	}
-	
+
 	if err := s.serviceService.CreateService(c.Request.Context(), &serviceModel); err != nil {
 		common.HandleBusinessError(c, err)
 		return
@@ -46,13 +56,13 @@ func (s *ServiceController) FindById(c *gin.Context) {
 		common.Error(c, "无效的ID参数")
 		return
 	}
-	
+
 	serviceModel, err := s.serviceService.GetServiceById(c.Request.Context(), serviceId)
 	if err != nil {
 		common.HandleBusinessError(c, err)
 		return
 	}
-	
+
 	common.Success(c, serviceModel)
 }
 
@@ -62,13 +72,13 @@ func (s *ServiceController) FindByName(c *gin.Context) {
 		common.Error(c, "服务名称不能为空")
 		return
 	}
-	
+
 	serviceModel, err := s.serviceService.GetServiceByName(c.Request.Context(), name)
 	if err != nil {
 		common.HandleBusinessError(c, err)
 		return
 	}
-	
+
 	common.Success(c, serviceModel)
 }
 
@@ -108,12 +118,12 @@ func (s *ServiceController) DeleteById(c *gin.Context) {
 		common.Error(c, "无效的ID参数")
 		return
 	}
-	
+
 	if err := s.serviceService.DeleteService(c.Request.Context(), serviceId); err != nil {
 		common.HandleBusinessError(c, err)
 		return
 	}
-	
+
 	common.Success(c, gin.H{"deleted": true})
 }
 
@@ -123,16 +133,16 @@ func (s *ServiceController) Update(c *gin.Context) {
 		common.Error(c, "参数异常: "+err.Error())
 		return
 	}
-	
+
 	if serviceModel.Id <= 0 {
 		common.Error(c, "无效的服务ID")
 		return
 	}
-	
+
 	if err := s.serviceService.UpdateService(c.Request.Context(), &serviceModel); err != nil {
 		common.HandleBusinessError(c, err)
 		return
 	}
-	
+
 	common.Success(c, gin.H{"id": serviceModel.Id})
 }

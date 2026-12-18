@@ -170,7 +170,7 @@ func TestGetServiceTemplatesDefault(t *testing.T) {
 	}
 }
 
-func TestUpdateBasicAndWebhookConfig(t *testing.T) {
+func TestUpdateBasicConfig(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.yml")
 	content := `# 顶部注释
@@ -185,11 +185,6 @@ server:
   read_timeout: 30s
   write_timeout: 30s
   idle_timeout: 60s
-webhook:
-  enabled: false # Webhook开关
-  secret_token: ""
-  branch: dev
-  timeout: 60s
 `
 	if err := os.WriteFile(path, []byte(content), 0644); err != nil {
 		t.Fatal(err)
@@ -215,16 +210,12 @@ webhook:
 	if err := UpdateBasicConfig(app, server); err != nil {
 		t.Fatalf("UpdateBasicConfig failed: %v", err)
 	}
-	webhook := WebhookConfig{Enabled: true, SecretToken: "secret-token", Branch: "main", Timeout: 30 * time.Second}
-	if err := UpdateWebhookConfig(webhook); err != nil {
-		t.Fatalf("UpdateWebhookConfig failed: %v", err)
-	}
 
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(data), "# 顶部注释") || !strings.Contains(string(data), "# Webhook开关") {
+	if !strings.Contains(string(data), "# 顶部注释") {
 		t.Fatalf("comments should be preserved:\n%s", data)
 	}
 
@@ -242,12 +233,6 @@ webhook:
 			WriteTimeout string `yaml:"write_timeout"`
 			IdleTimeout  string `yaml:"idle_timeout"`
 		} `yaml:"server"`
-		Webhook struct {
-			Enabled     bool   `yaml:"enabled"`
-			SecretToken string `yaml:"secret_token"`
-			Branch      string `yaml:"branch"`
-			Timeout     string `yaml:"timeout"`
-		} `yaml:"webhook"`
 	}
 	if err := yaml.Unmarshal(data, &parsed); err != nil {
 		t.Fatalf("unmarshal saved config: %v", err)
@@ -259,10 +244,7 @@ webhook:
 		parsed.Server.ReadTimeout != "45s" || parsed.Server.WriteTimeout != "45s" || parsed.Server.IdleTimeout != "1m30s" {
 		t.Fatalf("saved server config mismatch: %+v", parsed.Server)
 	}
-	if !parsed.Webhook.Enabled || parsed.Webhook.SecretToken != "secret-token" || parsed.Webhook.Branch != "main" || parsed.Webhook.Timeout != "30s" {
-		t.Fatalf("saved webhook config mismatch: %+v", parsed.Webhook)
-	}
-	if GlobalConfig.App.Mode != "release" || GlobalConfig.Server.Host != "0.0.0.0" || !GlobalConfig.Webhook.Enabled {
+	if GlobalConfig.App.Mode != "release" || GlobalConfig.Server.Host != "0.0.0.0" {
 		t.Fatalf("in-memory config not updated: %+v", GlobalConfig)
 	}
 }
