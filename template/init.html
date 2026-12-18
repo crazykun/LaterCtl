@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+    <title>数据库初始化 - 服务管理</title>
+    <link href="//unpkg.com/layui@2.9.8/dist/css/layui.css" rel="stylesheet">
+    <style>
+        body {
+            background: #f5f7fa;
+        }
+        .init-box {
+            width: 520px;
+            max-width: 92%;
+            margin: 60px auto;
+            background: #fff;
+            padding: 30px 40px 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 12px rgba(0, 0, 0, .08);
+            box-sizing: border-box;
+        }
+        .init-title {
+            font-size: 20px;
+            font-weight: 600;
+            margin-bottom: 10px;
+        }
+        .init-desc {
+            color: #888;
+            line-height: 1.7;
+            margin-bottom: 22px;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="init-box">
+        <div class="init-title">数据库初始化</div>
+        <div class="init-desc">
+            首次使用需要配置 MySQL 数据库。初始化会自动创建数据库和数据表，并将连接配置写入 config.yml。
+        </div>
+        <form class="layui-form" lay-filter="initForm">
+            <div class="layui-form-item">
+                <label class="layui-form-label">主机</label>
+                <div class="layui-input-block">
+                    <input type="text" id="host" class="layui-input" value="127.0.0.1" placeholder="如 127.0.0.1">
+                </div>
+            </div>
+            <div class="layui-form-item">
+                <label class="layui-form-label">端口</label>
+                <div class="layui-input-block">
+                    <input type="number" id="port" class="layui-input" value="3306" placeholder="3306">
+                </div>
+            </div>
+            <div class="layui-form-item">
+                <label class="layui-form-label">用户名</label>
+                <div class="layui-input-block">
+                    <input type="text" id="user" class="layui-input" value="root" placeholder="root">
+                </div>
+            </div>
+            <div class="layui-form-item">
+                <label class="layui-form-label">密码</label>
+                <div class="layui-input-block">
+                    <input type="password" id="password" class="layui-input" placeholder="请输入数据库密码">
+                </div>
+            </div>
+            <div class="layui-form-item">
+                <label class="layui-form-label">数据库名</label>
+                <div class="layui-input-block">
+                    <input type="text" id="name" class="layui-input" value="later_ctl" placeholder="later_ctl">
+                </div>
+            </div>
+            <div class="layui-form-item">
+                <div class="layui-input-block">
+                    <button type="button" class="layui-btn layui-btn-primary" id="testBtn">测试连接</button>
+                    <button type="button" class="layui-btn" id="initBtn">初始化并进入控制台</button>
+                </div>
+            </div>
+        </form>
+    </div>
+    <script src="//unpkg.com/layui@2.9.8/dist/layui.js"></script>
+    <script src="//unpkg.com/jquery@3.7.1/dist/jquery.js"></script>
+    <script>
+        var baseUrl = '/api/v1/';
+
+        layui.use(['layer'], function () {
+            var layer = layui.layer;
+
+            function getData() {
+                return {
+                    host: $.trim($('#host').val()),
+                    port: parseInt($('#port').val(), 10) || 0,
+                    user: $.trim($('#user').val()),
+                    password: $('#password').val(),
+                    name: $.trim($('#name').val())
+                };
+            }
+
+            function post(url, btn, onSuccess) {
+                btn.addClass('layui-btn-disabled').prop('disabled', true);
+                var loading = layer.load(2);
+                $.ajax({
+                    url: baseUrl + url,
+                    type: 'POST',
+                    data: JSON.stringify(getData()),
+                    contentType: 'application/json',
+                    dataType: 'json',
+                    success: function (r) {
+                        if (r.code === 0) {
+                            onSuccess(r);
+                        } else {
+                            layer.alert(r.msg || '操作失败');
+                        }
+                    },
+                    error: function (xhr) {
+                        var msg = '请求失败';
+                        try {
+                            var body = JSON.parse(xhr.responseText);
+                            msg = body.msg || msg;
+                        } catch (e) {
+                            msg = xhr.responseText || msg;
+                        }
+                        layer.alert(msg);
+                    },
+                    complete: function () {
+                        layer.close(loading);
+                        btn.removeClass('layui-btn-disabled').prop('disabled', false);
+                    }
+                });
+            }
+
+            $('#testBtn').on('click', function () {
+                post('init/test', $(this), function () {
+                    layer.msg('连接成功', { icon: 1 });
+                });
+            });
+
+            $('#initBtn').on('click', function () {
+                post('init', $(this), function () {
+                    layer.msg('初始化成功，正在进入控制台...', { icon: 1, time: 1000 });
+                    setTimeout(function () {
+                        window.location.href = '/';
+                    }, 1000);
+                });
+            });
+
+            $.ajax({
+                url: baseUrl + 'init/status',
+                type: 'GET',
+                dataType: 'json',
+                success: function (r) {
+                    if (r.code === 0 && r.data) {
+                        if (r.data.host) $('#host').val(r.data.host);
+                        if (r.data.port) $('#port').val(r.data.port);
+                        if (r.data.user) $('#user').val(r.data.user);
+                        if (r.data.name) $('#name').val(r.data.name);
+                    }
+                }
+            });
+        });
+    </script>
+</body>
+
+</html>

@@ -33,7 +33,7 @@ type ServiceStatusModel struct {
 }
 
 func (s ServiceModel) TableName() string {
-	return "service"
+	return "ctl_service"
 }
 
 // Validate 验证服务模型数据

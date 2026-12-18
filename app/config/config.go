@@ -11,13 +11,16 @@ import (
 
 // Config 应用配置结构
 type Config struct {
-	App      AppConfig                 `mapstructure:"app"`
-	Server   ServerConfig              `mapstructure:"server"`
-	Database map[string]DatabaseConfig `mapstructure:"database"`
-	Redis    map[string]RedisConfig    `mapstructure:"redis"`
-	Log      LogConfig                 `mapstructure:"log"`
-	Monitor  MonitorConfig             `mapstructure:"monitor"`
-	Security SecurityConfig            `mapstructure:"security"`
+	App              AppConfig                 `mapstructure:"app"`
+	Server           ServerConfig              `mapstructure:"server"`
+	Database         map[string]DatabaseConfig `mapstructure:"database"`
+	Redis            map[string]RedisConfig    `mapstructure:"redis"`
+	Log              LogConfig                 `mapstructure:"log"`
+	Monitor          MonitorConfig             `mapstructure:"monitor"`
+	Security         SecurityConfig            `mapstructure:"security"`
+	Webhook          WebhookConfig             `mapstructure:"webhook"`
+	Notify           NotifyConfig              `mapstructure:"notify"`
+	ServiceTemplates []ServiceTemplateConfig   `mapstructure:"service_templates"`
 }
 
 // AppConfig 应用配置
@@ -81,6 +84,59 @@ type MonitorConfig struct {
 	Timeout         time.Duration `mapstructure:"timeout"`
 	AlertWebhook    string        `mapstructure:"alert_webhook"`
 	RetentionDays   int           `mapstructure:"retention_days"`
+}
+
+// WebhookConfig Webhook配置
+type WebhookConfig struct {
+	Enabled     bool          `mapstructure:"enabled"`
+	SecretToken string        `mapstructure:"secret_token"`
+	Branch      string        `mapstructure:"branch"`
+	Timeout     time.Duration `mapstructure:"timeout"`
+}
+
+// NotifyConfig 消息通知配置
+type NotifyConfig struct {
+	Enabled       bool          `mapstructure:"enabled"`
+	URLs          []string      `mapstructure:"urls"`
+	Template      string        `mapstructure:"template"`
+	CIURLTemplate string        `mapstructure:"ci_url_template"`
+	Timeout       time.Duration `mapstructure:"timeout"`
+}
+
+// ServiceTemplateConfig 通用启动脚本模板
+type ServiceTemplateConfig struct {
+	Name       string `mapstructure:"name" json:"name" yaml:"name"`
+	CmdStart   string `mapstructure:"cmd_start" json:"cmd_start" yaml:"cmd_start"`
+	CmdStop    string `mapstructure:"cmd_stop" json:"cmd_stop" yaml:"cmd_stop"`
+	CmdRestart string `mapstructure:"cmd_restart" json:"cmd_restart" yaml:"cmd_restart"`
+}
+
+// DefaultServiceTemplates 内置默认启动脚本模板
+func DefaultServiceTemplates() []ServiceTemplateConfig {
+	return []ServiceTemplateConfig{
+		{
+			Name:       "EasySwoole",
+			CmdStart:   "php easyswoole start d",
+			CmdStop:    "php easyswoole stop",
+			CmdRestart: "php easyswoole restart",
+		},
+		{
+			Name:       "Go 服务",
+			CmdStart:   "./start.sh",
+			CmdStop:    "",
+			CmdRestart: "",
+		},
+	}
+}
+
+// GetServiceTemplates 获取当前生效的启动脚本模板
+func GetServiceTemplates() []ServiceTemplateConfig {
+	if GlobalConfig != nil && len(GlobalConfig.ServiceTemplates) > 0 {
+		result := make([]ServiceTemplateConfig, len(GlobalConfig.ServiceTemplates))
+		copy(result, GlobalConfig.ServiceTemplates)
+		return result
+	}
+	return DefaultServiceTemplates()
 }
 
 // SecurityConfig 安全配置
@@ -213,6 +269,19 @@ func setDefaults() {
 	viper.SetDefault("security.rate_limit_enabled", true)
 	viper.SetDefault("security.rate_limit_rps", 100)
 	viper.SetDefault("security.tls_enabled", false)
+
+	// Webhook默认配置
+	viper.SetDefault("webhook.enabled", false)
+	viper.SetDefault("webhook.secret_token", "")
+	viper.SetDefault("webhook.branch", "dev")
+	viper.SetDefault("webhook.timeout", "60s")
+
+	// 消息通知默认配置
+	viper.SetDefault("notify.enabled", false)
+	viper.SetDefault("notify.urls", []string{})
+	viper.SetDefault("notify.template", "")
+	viper.SetDefault("notify.ci_url_template", "")
+	viper.SetDefault("notify.timeout", "5s")
 }
 
 // validateConfig 验证配置
@@ -240,6 +309,11 @@ func validateConfig(cfg *Config) error {
 
 	if cfg.Security.TLSEnabled && (cfg.Security.CertFile == "" || cfg.Security.KeyFile == "") {
 		return fmt.Errorf("启用TLS时必须配置证书文件")
+	}
+
+	// 验证Webhook配置
+	if cfg.Webhook.Enabled && cfg.Webhook.SecretToken == "" {
+		return fmt.Errorf("启用Webhook时必须配置secret_token")
 	}
 
 	return nil
@@ -303,7 +377,7 @@ database:
     port: 3306
     user: "root"
     pwd: ""
-    name: "go_service"
+    name: "later_ctl"
     maxIdle: 10
     maxOpen: 100
     maxLifetime: "1h"
@@ -337,6 +411,29 @@ security:
   tls_enabled: false
   cert_file: ""
   key_file: ""
+
+webhook:
+  enabled: false
+  secret_token: ""
+  branch: "dev"
+  timeout: "60s"
+
+notify:
+  enabled: false
+  urls: []
+  template: ""
+  ci_url_template: ""
+  timeout: "5s"
+
+service_templates:
+  - name: EasySwoole
+    cmd_start: "php easyswoole start d"
+    cmd_stop: "php easyswoole stop"
+    cmd_restart: "php easyswoole restart"
+  - name: Go 服务
+    cmd_start: "./start.sh"
+    cmd_stop: ""
+    cmd_restart: ""
 `
 
 	return os.WriteFile(configFile, []byte(defaultConfig), 0644)
