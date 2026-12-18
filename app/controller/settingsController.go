@@ -1,8 +1,8 @@
 package controller
 
 import (
-	"go_service/app/common"
-	"go_service/app/service"
+	"later_ctl/app/common"
+	"later_ctl/app/service"
 
 	"github.com/gin-gonic/gin"
 )

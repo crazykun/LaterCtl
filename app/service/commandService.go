@@ -3,8 +3,8 @@ package service
 import (
 	"context"
 	"fmt"
-	"go_service/app/common"
-	"go_service/pkg/utils"
+	"later_ctl/app/common"
+	"later_ctl/pkg/utils"
 	"os"
 	"os/exec"
 	"strconv"

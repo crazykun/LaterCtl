@@ -14,7 +14,7 @@ func TestUpdateDatabaseConfig(t *testing.T) {
 	path := filepath.Join(dir, "config.yml")
 	content := `# 顶部注释
 app:
-  name: go_service
+  name: later_ctl
   mode: debug
 
 database:

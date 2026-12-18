@@ -2,8 +2,8 @@ package service
 
 import (
 	"context"
-	"go_service/app/common"
-	"go_service/app/config"
+	"later_ctl/app/common"
+	"later_ctl/app/config"
 	"os"
 	"os/exec"
 	"path/filepath"

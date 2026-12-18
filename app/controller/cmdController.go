@@ -1,9 +1,9 @@
 package controller
 
 import (
-	"go_service/app/common"
-	"go_service/app/global"
-	"go_service/app/service"
+	"later_ctl/app/common"
+	"later_ctl/app/global"
+	"later_ctl/app/service"
 	"strconv"
 
 	"github.com/gin-gonic/gin"

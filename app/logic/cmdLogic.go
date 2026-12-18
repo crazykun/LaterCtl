@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"go_service/pkg/utils"
+	"later_ctl/pkg/utils"
 	"os/exec"
 	"strconv"
 	"strings"
