@@ -7,7 +7,7 @@ app:
 
 # 服务器配置
 server:
-  host: 127.0.0.1
+  host: 0.0.0.0
   port: 10000
   read_timeout: 30s
   write_timeout: 30s
