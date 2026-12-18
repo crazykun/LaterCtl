@@ -2,11 +2,13 @@ package service
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"later_ctl/app/common"
-	"later_ctl/app/config"
 	"later_ctl/app/model"
 	"later_ctl/pkg/utils"
 	"os"
@@ -27,7 +29,21 @@ const (
 	webhookDiffMaxLength = 2000
 )
 
-// WebhookService 处理 GitLab Webhook：校验、拉取代码并重启服务
+// WebhookHeaders Webhook 请求头
+type WebhookHeaders struct {
+	GitLabToken     string
+	GitHubEvent     string
+	GitHubSignature string
+}
+
+type pushEvent struct {
+	Ref         string
+	After       string
+	ProjectPath string
+	ProjectUrl  string
+}
+
+// WebhookService 处理项目 Webhook：校验、拉取代码并重启服务
 type WebhookService struct {
 	serviceService *ServiceService
 	commandService *CommandService
@@ -51,40 +67,119 @@ func NewWebhookService(db *gorm.DB) *WebhookService {
 	}
 }
 
-// HandleGitLabPush 处理 GitLab push 事件
-func (w *WebhookService) HandleGitLabPush(ctx context.Context, serviceID int64, token string, body []byte) (*model.WebhookResult, error) {
-	cfg := config.GlobalConfig.Webhook
-	if err := validateWebhookRequest(&cfg, token); err != nil {
-		return nil, err
-	}
-
-	var payload model.GitLabWebhookPayload
-	if err := json.Unmarshal(body, &payload); err != nil {
-		return nil, common.WrapError(common.ErrCodeInvalidParam, "解析GitLab Webhook数据失败", err)
-	}
-
+// HandleServiceWebhook 处理项目 Webhook（兼容 GitLab / GitHub push 事件）
+func (w *WebhookService) HandleServiceWebhook(ctx context.Context, serviceID int64, pathToken string, headers WebhookHeaders, body []byte) (*model.WebhookResult, error) {
 	service, err := w.serviceService.GetServiceById(ctx, serviceID)
 	if err != nil {
 		return nil, err
 	}
 
-	result := &model.WebhookResult{
-		ServiceId:   serviceID,
-		ServiceName: service.Name,
-		Ref:         payload.Ref,
-		CommitSha:   payload.After,
-		Branch:      branchFromRef(payload.Ref),
-		ProjectPath: payload.Project.PathWithNamespace,
-		ProjectUrl:  payload.Project.WebUrl,
+	expectedToken := strings.TrimSpace(service.WebhookToken)
+	if expectedToken == "" {
+		return nil, common.NewBusinessError(common.ErrCodePermissionDenied, "服务尚未生成Webhook令牌")
+	}
+	if subtle.ConstantTimeCompare([]byte(pathToken), []byte(expectedToken)) != 1 {
+		return nil, common.NewBusinessError(common.ErrCodePermissionDenied, "无效的Webhook Token")
 	}
 
-	if payload.ObjectKind != "" && payload.ObjectKind != "push" {
+	event, ignoredReason, err := parseWebhookEvent(headers, body, expectedToken)
+	if err != nil {
+		return nil, err
+	}
+
+	result := &model.WebhookResult{
+		ServiceId:   service.Id,
+		ServiceName: service.Name,
+	}
+	if ignoredReason != "" {
 		result.Ignored = true
-		result.Reason = fmt.Sprintf("忽略非push事件: %s", payload.ObjectKind)
+		result.Reason = ignoredReason
+		if event != nil {
+			result.Ref = event.Ref
+			result.CommitSha = event.After
+			result.Branch = branchFromRef(event.Ref)
+			result.ProjectPath = event.ProjectPath
+			result.ProjectUrl = event.ProjectUrl
+		}
 		return result, nil
 	}
 
-	if payload.After == gitZeroSHA {
+	return w.processPushEvent(ctx, service, event)
+}
+
+func parseWebhookEvent(headers WebhookHeaders, body []byte, serviceToken string) (*pushEvent, string, error) {
+	if headers.GitHubEvent != "" || headers.GitHubSignature != "" {
+		if headers.GitHubEvent == "ping" {
+			return nil, "GitHub ping 事件", nil
+		}
+		if headers.GitHubSignature != "" {
+			if err := verifyGitHubSignature(body, headers.GitHubSignature, serviceToken); err != nil {
+				return nil, "", common.WrapError(common.ErrCodePermissionDenied, "GitHub Webhook 签名校验失败", err)
+			}
+		}
+		if headers.GitHubEvent != "" && headers.GitHubEvent != "push" {
+			return nil, fmt.Sprintf("忽略非push事件: %s", headers.GitHubEvent), nil
+		}
+
+		var payload model.GitHubWebhookPayload
+		if err := json.Unmarshal(body, &payload); err != nil {
+			return nil, "", common.WrapError(common.ErrCodeInvalidParam, "解析GitHub Webhook数据失败", err)
+		}
+		after := payload.After
+		if after == "" && payload.HeadCommit != nil {
+			after = payload.HeadCommit.Id
+		}
+		return &pushEvent{
+			Ref:         payload.Ref,
+			After:       after,
+			ProjectPath: payload.Repository.FullName,
+			ProjectUrl:  payload.Repository.HtmlUrl,
+		}, "", nil
+	}
+
+	var payload model.GitLabWebhookPayload
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return nil, "", common.WrapError(common.ErrCodeInvalidParam, "解析Webhook数据失败", err)
+	}
+	if payload.ObjectKind != "" && payload.ObjectKind != "push" {
+		return nil, fmt.Sprintf("忽略非push事件: %s", payload.ObjectKind), nil
+	}
+	return &pushEvent{
+		Ref:         payload.Ref,
+		After:       payload.After,
+		ProjectPath: payload.Project.PathWithNamespace,
+		ProjectUrl:  payload.Project.WebUrl,
+	}, "", nil
+}
+
+func verifyGitHubSignature(body []byte, signature, secret string) error {
+	const prefix = "sha256="
+	signature = strings.TrimSpace(signature)
+	if !strings.HasPrefix(signature, prefix) {
+		return fmt.Errorf("不支持的签名格式")
+	}
+	provided := strings.ToLower(strings.TrimPrefix(signature, prefix))
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write(body)
+	expected := hex.EncodeToString(mac.Sum(nil))
+	if !hmac.Equal([]byte(provided), []byte(expected)) {
+		return fmt.Errorf("签名不匹配")
+	}
+	return nil
+}
+
+func (w *WebhookService) processPushEvent(ctx context.Context, service *model.ServiceModel, event *pushEvent) (*model.WebhookResult, error) {
+	result := &model.WebhookResult{
+		ServiceId:   service.Id,
+		ServiceName: service.Name,
+		Ref:         event.Ref,
+		CommitSha:   event.After,
+		Branch:      branchFromRef(event.Ref),
+		ProjectPath: event.ProjectPath,
+		ProjectUrl:  event.ProjectUrl,
+	}
+
+	if event.After == gitZeroSHA {
 		result.Ignored = true
 		result.Reason = "分支被删除，跳过更新"
 		return result, nil
@@ -96,16 +191,17 @@ func (w *WebhookService) HandleGitLabPush(ctx context.Context, serviceID int64, 
 		return result, nil
 	}
 
-	if cfg.Branch != "" && result.Branch != cfg.Branch {
+	configuredBranch := strings.TrimSpace(service.WebhookBranch)
+	if configuredBranch != "" && result.Branch != configuredBranch {
 		result.Ignored = true
-		result.Reason = fmt.Sprintf("推送分支 %s 与配置分支 %s 不一致", result.Branch, cfg.Branch)
+		result.Reason = fmt.Sprintf("推送分支 %s 与配置分支 %s 不一致", result.Branch, configuredBranch)
 		return result, nil
 	}
 
-	unlock := w.lockService(serviceID)
+	unlock := w.lockService(service.Id)
 	defer unlock()
 
-	if payload.After != "" && w.isProcessed(serviceID, payload.After) {
+	if event.After != "" && w.isProcessed(service.Id, event.After) {
 		result.Ignored = true
 		result.Reason = "该提交已处理，跳过重复推送"
 		return result, nil
@@ -113,16 +209,16 @@ func (w *WebhookService) HandleGitLabPush(ctx context.Context, serviceID int64, 
 
 	if err := utils.IsValidDirectory(service.Dir); err != nil {
 		bizErr := common.WrapError(common.ErrCodeInvalidParam, "服务工作目录无效", err)
-		w.logService.LogOperation(ctx, serviceID, webhookLogOperation, "failed", "", bizErr.Error(), 0)
-		w.notifyUpdate(result, bizErr)
+		w.logService.LogOperation(ctx, service.Id, webhookLogOperation, "failed", "", bizErr.Error(), 0)
+		w.notifyUpdate(result, service, bizErr)
 		return result, bizErr
 	}
 
 	currentBranch, err := w.currentBranch(ctx, service.Dir)
 	if err != nil {
 		bizErr := common.WrapError(common.ErrCodeCommandFailed, "获取当前Git分支失败", err)
-		w.logService.LogOperation(ctx, serviceID, webhookLogOperation, "failed", "", bizErr.Error(), 0)
-		w.notifyUpdate(result, bizErr)
+		w.logService.LogOperation(ctx, service.Id, webhookLogOperation, "failed", "", bizErr.Error(), 0)
+		w.notifyUpdate(result, service, bizErr)
 		return result, bizErr
 	}
 	if currentBranch != result.Branch {
@@ -133,12 +229,12 @@ func (w *WebhookService) HandleGitLabPush(ctx context.Context, serviceID int64, 
 
 	startTime := time.Now()
 
-	pullOutput, err := w.pullProject(ctx, service.Dir, cfg.Timeout)
+	pullOutput, err := w.pullProject(ctx, service.Dir, defaultGitTimeout)
 	result.Output = strings.TrimSpace(pullOutput)
 	if err != nil {
 		bizErr := common.WrapError(common.ErrCodeCommandFailed, "更新项目失败", err)
-		w.logService.LogOperation(ctx, serviceID, webhookLogOperation, "failed", pullOutput, bizErr.Error(), time.Since(startTime))
-		w.notifyUpdate(result, bizErr)
+		w.logService.LogOperation(ctx, service.Id, webhookLogOperation, "failed", pullOutput, bizErr.Error(), time.Since(startTime))
+		w.notifyUpdate(result, service, bizErr)
 		return result, bizErr
 	}
 	result.Updated = true
@@ -150,10 +246,10 @@ func (w *WebhookService) HandleGitLabPush(ctx context.Context, serviceID int64, 
 	var commandOutput string
 	if running {
 		result.Action = "restart"
-		commandOutput, err = w.commandService.RestartService(ctx, serviceID)
+		commandOutput, err = w.commandService.RestartService(ctx, service.Id)
 	} else {
 		result.Action = "start"
-		commandOutput, err = w.commandService.StartService(ctx, serviceID)
+		commandOutput, err = w.commandService.StartService(ctx, service.Id)
 	}
 	result.CommandOutput = strings.TrimSpace(commandOutput)
 
@@ -163,22 +259,22 @@ func (w *WebhookService) HandleGitLabPush(ctx context.Context, serviceID int64, 
 			actionText = "启动"
 		}
 		bizErr := common.WrapError(common.ErrCodeCommandFailed, "服务"+actionText+"失败", err)
-		w.logService.LogOperation(ctx, serviceID, webhookLogOperation, "failed",
+		w.logService.LogOperation(ctx, service.Id, webhookLogOperation, "failed",
 			pullOutput+"\n"+commandOutput, bizErr.Error(), time.Since(startTime))
-		w.notifyUpdate(result, bizErr)
+		w.notifyUpdate(result, service, bizErr)
 		return result, bizErr
 	}
 
-	w.markProcessed(serviceID, payload.After)
-	w.logService.LogOperation(ctx, serviceID, webhookLogOperation, "success",
+	w.markProcessed(service.Id, event.After)
+	w.logService.LogOperation(ctx, service.Id, webhookLogOperation, "success",
 		pullOutput+"\n"+commandOutput, "", time.Since(startTime))
-	w.notifyUpdate(result, nil)
+	w.notifyUpdate(result, service, nil)
 
 	return result, nil
 }
 
 // notifyUpdate 异步推送服务更新通知
-func (w *WebhookService) notifyUpdate(result *model.WebhookResult, err error) {
+func (w *WebhookService) notifyUpdate(result *model.WebhookResult, service *model.ServiceModel, err error) {
 	if w.notifyService == nil || result == nil {
 		return
 	}
@@ -206,21 +302,11 @@ func (w *WebhookService) notifyUpdate(result *model.WebhookResult, err error) {
 	} else {
 		data.Status = "success"
 	}
-	w.notifyService.NotifyAsync(data)
-}
-
-// validateWebhookRequest 校验Webhook是否启用及Token是否有效
-func validateWebhookRequest(cfg *config.WebhookConfig, token string) error {
-	if !cfg.Enabled {
-		return common.NewBusinessError(common.ErrCodePermissionDenied, "Webhook功能未启用")
+	serviceURLs := ""
+	if service != nil {
+		serviceURLs = service.NotifyUrls
 	}
-	if cfg.SecretToken == "" {
-		return common.NewBusinessError(common.ErrCodePermissionDenied, "Webhook密钥未配置")
-	}
-	if subtle.ConstantTimeCompare([]byte(token), []byte(cfg.SecretToken)) != 1 {
-		return common.NewBusinessError(common.ErrCodePermissionDenied, "无效的Webhook Token")
-	}
-	return nil
+	w.notifyService.NotifyAsyncForService(data, serviceURLs)
 }
 
 // branchFromRef 从 refs/heads/xxx 中提取分支名

@@ -2,8 +2,9 @@ package service
 
 import (
 	"context"
-	"later_ctl/app/common"
-	"later_ctl/app/config"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -27,25 +28,46 @@ func TestBranchFromRef(t *testing.T) {
 	}
 }
 
-func TestValidateWebhookRequest(t *testing.T) {
-	disabled := &config.WebhookConfig{Enabled: false, SecretToken: "secret"}
-	if err := validateWebhookRequest(disabled, "secret"); err == nil {
-		t.Fatal("expected error when webhook disabled")
+func TestParseWebhookEvent(t *testing.T) {
+	// GitHub push
+	githubBody := []byte(`{"ref":"refs/heads/dev","after":"abc123","repository":{"full_name":"crazykun/LaterCtl","html_url":"https://github.com/crazykun/LaterCtl"}}`)
+	event, reason, err := parseWebhookEvent(WebhookHeaders{GitHubEvent: "push"}, githubBody, "token")
+	if err != nil || reason != "" || event == nil {
+		t.Fatalf("github parse failed: event=%+v reason=%q err=%v", event, reason, err)
+	}
+	if event.Ref != "refs/heads/dev" || event.After != "abc123" || event.ProjectPath != "crazykun/LaterCtl" || event.ProjectUrl != "https://github.com/crazykun/LaterCtl" {
+		t.Fatalf("unexpected github event: %+v", event)
 	}
 
-	noToken := &config.WebhookConfig{Enabled: true, SecretToken: ""}
-	if err := validateWebhookRequest(noToken, ""); err == nil {
-		t.Fatal("expected error when secret token empty")
+	// GitHub ping
+	if _, reason, err := parseWebhookEvent(WebhookHeaders{GitHubEvent: "ping"}, []byte(`{"zen":"hi"}`), "token"); err != nil || reason != "GitHub ping 事件" {
+		t.Fatalf("expected github ping ignored, reason=%q err=%v", reason, err)
 	}
 
-	enabled := &config.WebhookConfig{Enabled: true, SecretToken: "secret"}
-	if err := validateWebhookRequest(enabled, "wrong"); err == nil {
-		t.Fatal("expected error for wrong token")
-	} else if bizErr, ok := err.(*common.BusinessError); !ok || bizErr.Code != common.ErrCodePermissionDenied {
-		t.Fatalf("expected permission denied business error, got %v", err)
+	// GitHub signature
+	mac := hmac.New(sha256.New, []byte("token"))
+	mac.Write(githubBody)
+	sig := "sha256=" + hex.EncodeToString(mac.Sum(nil))
+	if _, _, err := parseWebhookEvent(WebhookHeaders{GitHubEvent: "push", GitHubSignature: sig}, githubBody, "token"); err != nil {
+		t.Fatalf("valid github signature rejected: %v", err)
 	}
-	if err := validateWebhookRequest(enabled, "secret"); err != nil {
-		t.Fatalf("expected valid token, got %v", err)
+	if _, _, err := parseWebhookEvent(WebhookHeaders{GitHubEvent: "push", GitHubSignature: sig}, githubBody, "other"); err == nil {
+		t.Fatal("expected github signature mismatch error")
+	}
+
+	// GitLab push
+	gitlabBody := []byte(`{"object_kind":"push","ref":"refs/heads/dev","after":"def456","project":{"path_with_namespace":"group/proj","web_url":"https://gitlab.example.com/group/proj"}}`)
+	event, reason, err = parseWebhookEvent(WebhookHeaders{}, gitlabBody, "token")
+	if err != nil || reason != "" || event == nil {
+		t.Fatalf("gitlab parse failed: event=%+v reason=%q err=%v", event, reason, err)
+	}
+	if event.Ref != "refs/heads/dev" || event.After != "def456" || event.ProjectPath != "group/proj" || event.ProjectUrl != "https://gitlab.example.com/group/proj" {
+		t.Fatalf("unexpected gitlab event: %+v", event)
+	}
+
+	// 非 push 事件
+	if _, reason, err := parseWebhookEvent(WebhookHeaders{}, []byte(`{"object_kind":"merge_request"}`), "token"); err != nil || !strings.Contains(reason, "忽略非push事件") {
+		t.Fatalf("expected non-push ignored, reason=%q err=%v", reason, err)
 	}
 }
 

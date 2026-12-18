@@ -139,25 +139,3 @@ func TestSaveBasicValidation(t *testing.T) {
 		}
 	}
 }
-
-func TestSaveWebhookValidation(t *testing.T) {
-	oldConfig := config.GlobalConfig
-	config.GlobalConfig = &config.Config{}
-	defer func() { config.GlobalConfig = oldConfig }()
-
-	svc := NewSettingsService(nil)
-	err := svc.SaveWebhook(&SaveWebhookSettingsRequest{Enabled: true, Branch: "dev", TimeoutSeconds: 60})
-	if err == nil || !strings.Contains(err.Error(), "secret_token") {
-		t.Fatalf("expected missing secret_token error, got %v", err)
-	}
-
-	err = svc.SaveWebhook(&SaveWebhookSettingsRequest{
-		Enabled:        true,
-		SecretToken:    "token",
-		Branch:         "dev",
-		TimeoutSeconds: 3601,
-	})
-	if err == nil || !strings.Contains(err.Error(), "3600") {
-		t.Fatalf("expected timeout limit error, got %v", err)
-	}
-}
