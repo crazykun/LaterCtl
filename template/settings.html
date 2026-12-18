@@ -4,12 +4,12 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-    <title>系统配置 - 服务管理</title>
+    <title>配置面板 - 服务管理</title>
     <link href="//unpkg.com/layui@2.9.8/dist/css/layui.css" rel="stylesheet">
     <style>
         body {
             background: #f5f7fa;
-            padding: 24px 0 50px;
+            padding: 24px 0 60px;
         }
         .settings-wrap {
             width: 1000px;
@@ -48,7 +48,13 @@
         .field-row {
             margin-bottom: 16px;
         }
-        .field-row label.field-label {
+        .form-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0 20px;
+        }
+        .field-row label.field-label,
+        .form-grid label.field-label {
             display: block;
             margin-bottom: 8px;
             color: #333;
@@ -71,6 +77,10 @@
             width: 16px;
             height: 16px;
         }
+        select.layui-input {
+            height: 38px;
+            padding: 0 10px;
+        }
         .tpl-head,
         .tpl-row {
             display: grid;
@@ -92,14 +102,143 @@
         .actions .layui-btn {
             margin-right: 8px;
         }
+        @media (max-width: 720px) {
+            .form-grid {
+                grid-template-columns: 1fr;
+            }
+        }
     </style>
 </head>
 
 <body>
     <div class="settings-wrap">
         <div class="page-header">
-            <h2>系统配置</h2>
+            <h2>配置面板</h2>
             <a class="layui-btn layui-btn-sm layui-btn-primary" href="/">返回控制台</a>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">基础配置</div>
+            <div class="panel-desc">修改应用信息与 HTTP 监听配置。</div>
+            <div class="form-grid">
+                <div class="field-row">
+                    <label class="field-label">应用名称</label>
+                    <input type="text" id="app_name" class="layui-input" placeholder="later_ctl">
+                </div>
+                <div class="field-row">
+                    <label class="field-label">运行模式</label>
+                    <select id="app_mode" class="layui-input">
+                        <option value="debug">debug</option>
+                        <option value="release">release</option>
+                        <option value="test">test</option>
+                    </select>
+                </div>
+                <div class="field-row">
+                    <label class="field-label">版本</label>
+                    <input type="text" id="app_version" class="layui-input" placeholder="1.0.0">
+                </div>
+                <div class="field-row">
+                    <label class="field-label">运行环境</label>
+                    <input type="text" id="app_environment" class="layui-input" placeholder="development / production">
+                </div>
+                <div class="field-row">
+                    <label class="field-label">监听地址</label>
+                    <input type="text" id="server_host" class="layui-input" placeholder="127.0.0.1 或 0.0.0.0">
+                </div>
+                <div class="field-row">
+                    <label class="field-label">监听端口</label>
+                    <input type="number" id="server_port" class="layui-input" min="1" max="65535" placeholder="10000">
+                </div>
+                <div class="field-row">
+                    <label class="field-label">读超时（秒）</label>
+                    <input type="number" id="server_read_timeout" class="layui-input" min="0" max="86400">
+                </div>
+                <div class="field-row">
+                    <label class="field-label">写超时（秒）</label>
+                    <input type="number" id="server_write_timeout" class="layui-input" min="0" max="86400">
+                </div>
+                <div class="field-row">
+                    <label class="field-label">空闲超时（秒）</label>
+                    <input type="number" id="server_idle_timeout" class="layui-input" min="0" max="86400">
+                </div>
+            </div>
+            <div class="field-hint">监听地址设为 0.0.0.0 可供局域网访问；监听地址、端口、运行模式修改后需重启服务生效。</div>
+            <div class="actions" style="margin-top: 14px;">
+                <button type="button" class="layui-btn" id="saveBasicBtn">保存基础配置</button>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">数据库配置</div>
+            <div class="panel-desc">配置 MySQL 连接信息。密码不会回显，留空表示保持原密码不变。</div>
+            <div class="form-grid">
+                <div class="field-row">
+                    <label class="field-label">主机</label>
+                    <input type="text" id="db_host" class="layui-input" placeholder="127.0.0.1">
+                </div>
+                <div class="field-row">
+                    <label class="field-label">端口</label>
+                    <input type="number" id="db_port" class="layui-input" min="1" max="65535" placeholder="3306">
+                </div>
+                <div class="field-row">
+                    <label class="field-label">用户名</label>
+                    <input type="text" id="db_user" class="layui-input" placeholder="root">
+                </div>
+                <div class="field-row">
+                    <label class="field-label">数据库名</label>
+                    <input type="text" id="db_name" class="layui-input" placeholder="later_ctl">
+                </div>
+                <div class="field-row">
+                    <label class="field-label">密码</label>
+                    <input type="password" id="db_password" class="layui-input" autocomplete="new-password">
+                </div>
+                <div class="field-row" style="display: flex; align-items: flex-end; padding-bottom: 8px;">
+                    <label class="inline-check">
+                        <input type="checkbox" id="db_clear_password">
+                        <span>清空密码</span>
+                    </label>
+                </div>
+            </div>
+            <div class="field-hint">数据库配置修改后需重启服务生效。</div>
+            <div class="actions" style="margin-top: 14px;">
+                <button type="button" class="layui-btn" id="saveDatabaseBtn">保存数据库配置</button>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">Webhook 配置</div>
+            <div class="panel-desc">用于接收 GitLab Push Webhook，自动拉取代码并重启服务。Secret Token 不会回显，留空表示保持不变。</div>
+            <div class="form-grid">
+                <div class="field-row">
+                    <label class="inline-check">
+                        <input type="checkbox" id="webhook_enabled">
+                        <span>启用 Webhook</span>
+                    </label>
+                </div>
+                <div class="field-row">
+                    <label class="field-label">允许分支</label>
+                    <input type="text" id="webhook_branch" class="layui-input" placeholder="dev（留空表示匹配当前检出分支）">
+                </div>
+                <div class="field-row">
+                    <label class="field-label">Secret Token</label>
+                    <input type="password" id="webhook_secret_token" class="layui-input" autocomplete="new-password">
+                </div>
+                <div class="field-row">
+                    <div style="display: flex; align-items: flex-end; gap: 20px;">
+                        <div style="flex: 1;">
+                            <label class="field-label">超时时间（秒）</label>
+                            <input type="number" id="webhook_timeout" class="layui-input" min="1" max="3600">
+                        </div>
+                        <label class="inline-check" style="padding-bottom: 10px;">
+                            <input type="checkbox" id="webhook_clear_secret">
+                            <span>清空 Token</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+            <div class="actions" style="margin-top: 14px;">
+                <button type="button" class="layui-btn" id="saveWebhookBtn">保存 Webhook 配置</button>
+            </div>
         </div>
 
         <div class="panel">
@@ -211,6 +350,45 @@
             return result;
         }
 
+        function collectBasicPayload() {
+            return {
+                app: {
+                    name: $.trim($('#app_name').val()),
+                    mode: $('#app_mode').val(),
+                    version: $.trim($('#app_version').val()),
+                    environment: $.trim($('#app_environment').val())
+                },
+                server: {
+                    host: $.trim($('#server_host').val()),
+                    port: $.trim($('#server_port').val()),
+                    read_timeout_seconds: parseInt($('#server_read_timeout').val(), 10) || 0,
+                    write_timeout_seconds: parseInt($('#server_write_timeout').val(), 10) || 0,
+                    idle_timeout_seconds: parseInt($('#server_idle_timeout').val(), 10) || 0
+                }
+            };
+        }
+
+        function collectDatabasePayload() {
+            return {
+                host: $.trim($('#db_host').val()),
+                port: parseInt($('#db_port').val(), 10) || 0,
+                user: $.trim($('#db_user').val()),
+                password: $('#db_password').val(),
+                clear_password: $('#db_clear_password').is(':checked'),
+                name: $.trim($('#db_name').val())
+            };
+        }
+
+        function collectWebhookPayload() {
+            return {
+                enabled: $('#webhook_enabled').is(':checked'),
+                secret_token: $('#webhook_secret_token').val(),
+                clear_secret_token: $('#webhook_clear_secret').is(':checked'),
+                branch: $.trim($('#webhook_branch').val()),
+                timeout_seconds: parseInt($('#webhook_timeout').val(), 10) || 60
+            };
+        }
+
         function collectNotifyPayload() {
             var urls = [];
             $.each(($('#notify_urls').val() || '').split(/\r?\n/), function (_, line) {
@@ -261,12 +439,16 @@
                 });
             }
 
-            $('#addTemplateBtn').on('click', function () {
-                appendTemplateRow({});
+            $('#saveBasicBtn').on('click', function () {
+                postJson('settings/basic', collectBasicPayload(), '基础配置已保存，监听相关修改需重启后生效');
             });
 
-            $('#templateList').on('click', '.remove-tpl-btn', function () {
-                $(this).closest('.tpl-row').remove();
+            $('#saveDatabaseBtn').on('click', function () {
+                postJson('settings/database', collectDatabasePayload(), '数据库配置已保存，重启后生效');
+            });
+
+            $('#saveWebhookBtn').on('click', function () {
+                postJson('settings/webhook', collectWebhookPayload(), 'Webhook配置已保存');
             });
 
             $('#saveNotifyBtn').on('click', function () {
@@ -310,6 +492,14 @@
                 postJson('settings/templates', { templates: collectTemplates() }, '启动脚本模板已保存');
             });
 
+            $('#addTemplateBtn').on('click', function () {
+                appendTemplateRow({});
+            });
+
+            $('#templateList').on('click', '.remove-tpl-btn', function () {
+                $(this).closest('.tpl-row').remove();
+            });
+
             $.ajax({
                 url: baseUrl + 'settings',
                 type: 'GET',
@@ -319,7 +509,37 @@
                         layer.alert((r && r.msg) || '加载配置失败');
                         return;
                     }
-                    var notify = r.data.notify || {};
+                    var data = r.data;
+
+                    var app = data.app || {};
+                    $('#app_name').val(app.name || '');
+                    $('#app_mode').val(app.mode || 'debug');
+                    $('#app_version').val(app.version || '');
+                    $('#app_environment').val(app.environment || '');
+
+                    var server = data.server || {};
+                    $('#server_host').val(server.host || '');
+                    $('#server_port').val(server.port || '');
+                    $('#server_read_timeout').val(server.read_timeout_seconds || 0);
+                    $('#server_write_timeout').val(server.write_timeout_seconds || 0);
+                    $('#server_idle_timeout').val(server.idle_timeout_seconds || 0);
+
+                    var db = data.database || {};
+                    $('#db_host').val(db.host || '');
+                    $('#db_port').val(db.port || 3306);
+                    $('#db_user').val(db.user || '');
+                    $('#db_name').val(db.name || '');
+                    $('#db_password').val('').attr('placeholder', db.password_set ? '已设置，留空保持不变' : '请输入数据库密码');
+                    $('#db_clear_password').prop('checked', false);
+
+                    var webhook = data.webhook || {};
+                    $('#webhook_enabled').prop('checked', !!webhook.enabled);
+                    $('#webhook_branch').val(webhook.branch || '');
+                    $('#webhook_timeout').val(webhook.timeout_seconds || 60);
+                    $('#webhook_secret_token').val('').attr('placeholder', webhook.secret_token_set ? '已设置，留空保持不变' : '请输入 Secret Token');
+                    $('#webhook_clear_secret').prop('checked', false);
+
+                    var notify = data.notify || {};
                     $('#notify_enabled').prop('checked', !!notify.enabled);
                     $('#notify_urls').val((notify.urls || []).join('\n'));
                     $('#notify_template').val(notify.template || '');
@@ -327,7 +547,7 @@
                     $('#notify_timeout').val(notify.timeout_seconds || 5);
 
                     $('#templateList').empty();
-                    var templates = r.data.templates || [];
+                    var templates = data.templates || [];
                     if (templates.length === 0) {
                         appendTemplateRow({});
                     } else {
