@@ -1,0 +1,171 @@
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"gopkg.in/yaml.v3"
+)
+
+func TestUpdateNotifyConfig(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.yml")
+	content := `# 顶部注释
+app:
+  name: go_service
+
+notify:
+  enabled: false # 是否启用
+  urls: []
+  template: ""
+  timeout: 5s
+`
+	if err := os.WriteFile(path, []byte(content), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	oldPath := configPath
+	oldConfig := GlobalConfig
+	configPath = path
+	GlobalConfig = &Config{}
+	defer func() {
+		configPath = oldPath
+		GlobalConfig = oldConfig
+	}()
+
+	cfg := NotifyConfig{
+		Enabled:       true,
+		URLs:          []string{"https://open.feishu.cn/open-apis/bot/v2/hook/abc", "https://oapi.dingtalk.com/robot/send?access_token=xyz"},
+		Template:      "服务: {{.ServiceName}}\n状态: {{.StatusText}}",
+		CIURLTemplate: "https://github.com/{{.ProjectPath}}/actions",
+		Timeout:       8 * time.Second,
+	}
+	if err := UpdateNotifyConfig(cfg); err != nil {
+		t.Fatalf("UpdateNotifyConfig failed: %v", err)
+	}
+
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "# 顶部注释") || !strings.Contains(string(data), "# 是否启用") {
+		t.Fatalf("comments should be preserved:\n%s", data)
+	}
+
+	var parsed struct {
+		Notify struct {
+			Enabled       bool     `yaml:"enabled"`
+			URLs          []string `yaml:"urls"`
+			Template      string   `yaml:"template"`
+			CIURLTemplate string   `yaml:"ci_url_template"`
+			Timeout       string   `yaml:"timeout"`
+		} `yaml:"notify"`
+	}
+	if err := yaml.Unmarshal(data, &parsed); err != nil {
+		t.Fatalf("unmarshal saved config: %v", err)
+	}
+	if !parsed.Notify.Enabled || len(parsed.Notify.URLs) != 2 ||
+		parsed.Notify.URLs[0] != cfg.URLs[0] || parsed.Notify.URLs[1] != cfg.URLs[1] ||
+		parsed.Notify.Template != cfg.Template || parsed.Notify.CIURLTemplate != cfg.CIURLTemplate ||
+		parsed.Notify.Timeout != "8s" {
+		t.Fatalf("saved notify config mismatch: %+v", parsed.Notify)
+	}
+	if GlobalConfig.Notify.Timeout != 8*time.Second || !GlobalConfig.Notify.Enabled {
+		t.Fatalf("in-memory notify config not updated: %+v", GlobalConfig.Notify)
+	}
+}
+
+func TestUpdateServiceTemplates(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.yml")
+	content := `# 顶部注释
+app:
+  name: go_service
+
+service_templates:
+  - name: Old
+    cmd_start: "old"
+    cmd_stop: ""
+    cmd_restart: ""
+`
+	if err := os.WriteFile(path, []byte(content), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	oldPath := configPath
+	oldConfig := GlobalConfig
+	configPath = path
+	GlobalConfig = &Config{}
+	defer func() {
+		configPath = oldPath
+		GlobalConfig = oldConfig
+	}()
+
+	templates := []ServiceTemplateConfig{
+		{Name: "EasySwoole", CmdStart: "php easyswoole start d", CmdStop: "php easyswoole stop", CmdRestart: "php easyswoole restart"},
+		{Name: "Go 服务", CmdStart: "./start.sh"},
+	}
+	if err := UpdateServiceTemplates(templates); err != nil {
+		t.Fatalf("UpdateServiceTemplates failed: %v", err)
+	}
+
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "# 顶部注释") {
+		t.Fatalf("comments should be preserved:\n%s", data)
+	}
+
+	var parsed struct {
+		ServiceTemplates []ServiceTemplateConfig `yaml:"service_templates"`
+	}
+	if err := yaml.Unmarshal(data, &parsed); err != nil {
+		t.Fatalf("unmarshal saved config: %v", err)
+	}
+	if len(parsed.ServiceTemplates) != 2 {
+		t.Fatalf("expected 2 templates, got %+v", parsed.ServiceTemplates)
+	}
+	if parsed.ServiceTemplates[0].Name != "EasySwoole" || parsed.ServiceTemplates[0].CmdStart != "php easyswoole start d" {
+		t.Fatalf("unexpected template[0]: %+v", parsed.ServiceTemplates[0])
+	}
+	if parsed.ServiceTemplates[1].Name != "Go 服务" || parsed.ServiceTemplates[1].CmdStart != "./start.sh" || parsed.ServiceTemplates[1].CmdStop != "" {
+		t.Fatalf("unexpected template[1]: %+v", parsed.ServiceTemplates[1])
+	}
+	if len(GlobalConfig.ServiceTemplates) != 2 {
+		t.Fatalf("in-memory templates not updated: %+v", GlobalConfig.ServiceTemplates)
+	}
+}
+
+func TestGetServiceTemplatesDefault(t *testing.T) {
+	oldConfig := GlobalConfig
+	GlobalConfig = &Config{}
+	defer func() { GlobalConfig = oldConfig }()
+
+	templates := GetServiceTemplates()
+	if len(templates) < 2 {
+		t.Fatalf("expected default templates, got %+v", templates)
+	}
+	foundEasySwoole := false
+	foundGo := false
+	for _, tpl := range templates {
+		if strings.Contains(strings.ToLower(tpl.Name), "easyswoole") {
+			foundEasySwoole = true
+			if !strings.Contains(tpl.CmdStart, "easyswoole") {
+				t.Fatalf("unexpected EasySwoole start command: %+v", tpl)
+			}
+		}
+		if strings.Contains(tpl.Name, "Go") {
+			foundGo = true
+			if tpl.CmdStart == "" {
+				t.Fatalf("Go template start command empty: %+v", tpl)
+			}
+		}
+	}
+	if !foundEasySwoole || !foundGo {
+		t.Fatalf("default templates should include EasySwoole and Go: %+v", templates)
+	}
+}

@@ -20,7 +20,7 @@ database:
     port: 3306
     user: root
     pwd: 123456
-    name: go_service
+    name: later_ctl
     maxIdle: 10
     maxOpen: 100
     maxLifetime: 1h
@@ -57,3 +57,29 @@ security:
   tls_enabled: false
   cert_file: ""
   key_file: ""
+
+# GitLab Webhook 配置
+webhook:
+  enabled: false # 是否启用 GitLab Webhook
+  secret_token: "" # GitLab Webhook Secret Token，启用时必填
+  branch: dev # 只允许触发的分支，留空表示匹配服务目录当前检出分支
+  timeout: 60s # git pull 超时时间
+
+# 消息通知配置（Webhook 更新服务后推送）
+notify:
+  enabled: false # 是否启用消息通知
+  urls: [] # 机器人地址列表，自动识别飞书/钉钉/企业微信
+  template: "" # 消息模板，留空使用默认模板
+  ci_url_template: "" # CI地址模板，如 https://github.com/{{.ProjectPath}}/actions
+  timeout: 5s # 单个通知发送超时时间
+
+# 通用启动脚本模板（添加/编辑服务时可快速应用）
+service_templates:
+  - name: EasySwoole
+    cmd_start: "php easyswoole start d"
+    cmd_stop: "php easyswoole stop"
+    cmd_restart: "php easyswoole restart"
+  - name: Go 服务
+    cmd_start: "./start.sh"
+    cmd_stop: ""
+    cmd_restart: ""

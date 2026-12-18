@@ -194,7 +194,7 @@ database:
     port: 3306
     user: "root"
     pwd: "password"
-    name: "go_service"
+    name: "later_ctl"
     maxIdle: 10
     maxOpen: 100
     maxLifetime: "1h"
@@ -258,7 +258,7 @@ services:
     image: mysql:8.0
     environment:
       MYSQL_ROOT_PASSWORD: password
-      MYSQL_DATABASE: go_service
+      MYSQL_DATABASE: later_ctl
     ports:
       - "3306:3306"
     volumes:

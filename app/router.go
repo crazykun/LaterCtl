@@ -6,25 +6,78 @@ import (
 	"go_service/app/controller"
 	"go_service/app/global"
 	"go_service/app/middleware"
+	"go_service/app/service"
 	"log"
+	"net/http"
+	"sync"
 
 	"github.com/gin-gonic/gin"
 )
 
+// handlerSwitcher 支持在初始化完成后无重启切换路由
+type handlerSwitcher struct {
+	mu      sync.RWMutex
+	handler http.Handler
+}
+
+func (s *handlerSwitcher) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	s.mu.RLock()
+	h := s.handler
+	s.mu.RUnlock()
+	if h == nil {
+		http.NotFound(w, r)
+		return
+	}
+	h.ServeHTTP(w, r)
+}
+
+func (s *handlerSwitcher) Set(h http.Handler) {
+	s.mu.Lock()
+	s.handler = h
+	s.mu.Unlock()
+}
+
 func RunHttp() {
 	global.InitConfig()
-	global.InitDatabase()
 
 	// 设置Gin模式
 	if config.GlobalConfig.App.Mode == "release" {
 		gin.SetMode(gin.ReleaseMode)
 	}
 
+	addr := "127.0.0.1:" + config.GlobalConfig.Server.Port
+
+	var handler http.Handler
+	var startupErr error
+	if err := global.InitDatabase(); err != nil {
+		startupErr = err
+	} else if err := global.CheckDatabaseTables(); err != nil {
+		startupErr = err
+	}
+
+	if startupErr == nil {
+		handler = buildMainRouter()
+		log.Printf("服务管理工具启动成功，访问地址: http://%s", addr)
+	} else {
+		log.Printf("数据库未就绪: %v，进入初始化模式，访问地址: http://%s", startupErr, addr)
+		switcher := &handlerSwitcher{}
+		initService := service.NewInitService(func() {
+			switcher.Set(buildMainRouter())
+			log.Printf("数据库初始化完成，已切换到正常模式")
+		})
+		switcher.Set(buildInitRouter(controller.NewInitController(initService)))
+		handler = switcher
+	}
+
+	if err := http.ListenAndServe(addr, handler); err != nil {
+		log.Fatalf("启动HTTP服务失败: %v", err)
+	}
+}
+
+// newBaseRouter 创建带通用中间件的基础路由
+func newBaseRouter() *gin.Engine {
 	r := gin.New()
 
-	// 创建性能监控中间件
-
-	// 中间件
 	r.Use(gin.Recovery())
 	r.Use(middleware.ExceptErr())
 	r.Use(middleware.HttpInterceptor())
@@ -47,9 +100,33 @@ func RunHttp() {
 	// 静态文件和模板
 	r.Static("/static", "./static")
 	r.LoadHTMLGlob("template/*")
+	return r
+}
+
+// buildInitRouter 首次启动数据库未就绪时的初始化路由
+func buildInitRouter(initController *controller.InitController) *gin.Engine {
+	r := newBaseRouter()
+
+	r.GET("/", initController.Index)
+
+	api := r.Group("/api/v1")
+	{
+		api.GET("/init/status", initController.Status)
+		api.POST("/init/test", initController.Test)
+		api.POST("/init", initController.Initialize)
+	}
+
+	return r
+}
+
+// buildMainRouter 正常模式路由
+func buildMainRouter() *gin.Engine {
+	r := newBaseRouter()
 
 	// 首页
+	settingsController := controller.NewSettingsController()
 	r.GET("/", controller.NewServiceController().Index)
+	r.GET("/settings", settingsController.Index)
 
 	// API路由组
 	api := r.Group("/api/v1")
@@ -86,11 +163,20 @@ func RunHttp() {
 			batch.POST("/stop-all", batchController.StopAll)
 		}
 
+		// Webhook
+		webhook := api.Group("/webhook")
+		{
+			webhookController := controller.NewWebhookController()
+			webhook.POST("/gitlab/:id", webhookController.GitLab)
+		}
+
+		// 系统配置
+		api.GET("/settings", settingsController.Get)
+		api.GET("/settings/templates", settingsController.GetTemplates)
+		api.POST("/settings/notify", settingsController.SaveNotify)
+		api.POST("/settings/notify/test", settingsController.TestNotify)
+		api.POST("/settings/templates", settingsController.SaveTemplates)
 	}
 
-	// 启动服务器
-	addr := "127.0.0.1:" + config.GlobalConfig.Server.Port
-	log.Printf("服务管理工具启动成功，访问地址: http://%s", addr)
-
-	r.Run(addr)
+	return r
 }
