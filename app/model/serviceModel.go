@@ -21,6 +21,9 @@ type ServiceModel struct {
 	MaxRestartCount int       `json:"max_restart_count" gorm:"default:3"`        // 最大重启次数
 	RestartInterval int       `json:"restart_interval" gorm:"default:30"`        // 重启间隔(秒)
 	Remark          string    `json:"remark" gorm:"type:text"`
+	WebhookToken    string    `json:"webhook_token" gorm:"type:varchar(100);not null;default:''"`
+	WebhookBranch   string    `json:"webhook_branch" gorm:"type:varchar(100);not null;default:'dev'"`
+	NotifyUrls      string    `json:"notify_urls" gorm:"type:text"`
 	CreatedAt       time.Time `json:"created_at" gorm:"autoCreateTime"`
 	UpdatedAt       time.Time `json:"updated_at" gorm:"autoUpdateTime"`
 }

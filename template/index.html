@@ -70,6 +70,128 @@
         }
         loadServiceTemplates();
 
+        var dirPickerTarget = 'i';
+        var dirPickerPath = '';
+        var dirPickerParent = '';
+        var dirPickerLayerIndex = null;
+
+        function buildServiceWebhookUrl(data) {
+            if (!data || !data.webhook_token) {
+                return '';
+            }
+            return window.location.origin + '/api/v1/webhook/service/' + data.id + '/' + data.webhook_token;
+        }
+
+        function copyText(text) {
+            if (!text) {
+                layer.msg('没有可复制的内容');
+                return;
+            }
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(text).then(function () {
+                    layer.msg('已复制到剪贴板');
+                }).catch(function () {
+                    fallbackCopyText(text);
+                });
+            } else {
+                fallbackCopyText(text);
+            }
+        }
+
+        function fallbackCopyText(text) {
+            var ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.top = '-1000px';
+            document.body.appendChild(ta);
+            ta.select();
+            try {
+                document.execCommand('copy');
+                layer.msg('已复制到剪贴板');
+            } catch (e) {
+                window.prompt('请手动复制', text);
+            }
+            document.body.removeChild(ta);
+        }
+
+        function openDirPicker(prefix) {
+            dirPickerTarget = prefix;
+            var current = $('#' + prefix + '_dir').val() || '/data/wwwroot';
+            if (current.indexOf('/data/wwwroot') !== 0) {
+                current = '/data/wwwroot';
+            }
+            var html = '<div style="padding:16px;">' +
+                '<div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;">' +
+                '<button type="button" class="layui-btn layui-btn-sm layui-btn-primary" onclick="dirPickerGoParent()">上一级</button>' +
+                '<input type="text" id="dir_picker_path" class="layui-input" readonly style="flex:1;">' +
+                '<button type="button" class="layui-btn layui-btn-sm" onclick="dirPickerChoose()">选择当前目录</button>' +
+                '</div>' +
+                '<div id="dir_picker_list" style="max-height:360px;overflow:auto;border:1px solid #eee;border-radius:4px;"></div>' +
+                '</div>';
+            dirPickerLayerIndex = layer.open({
+                title: '选择项目目录',
+                type: 1,
+                area: ['640px', '480px'],
+                content: html,
+                success: function () {
+                    loadDirPicker(current);
+                }
+            });
+        }
+
+        function loadDirPicker(path) {
+            $.ajax({
+                url: base_url + 'service/dirs',
+                type: 'GET',
+                data: { path: path },
+                dataType: 'json',
+                success: function (r) {
+                    if (!r || r.code !== 0) {
+                        layer.msg((r && r.msg) || '读取目录失败');
+                        return;
+                    }
+                    var d = r.data;
+                    dirPickerPath = d.path;
+                    dirPickerParent = d.parent || '';
+                    $('#dir_picker_path').val(d.path + (d.is_git_repo ? '  [Git 仓库]' : ''));
+                    var html = '';
+                    if (!d.dirs || d.dirs.length === 0) {
+                        html = '<div style="padding:24px;color:#999;text-align:center;">没有子目录</div>';
+                    } else {
+                        $.each(d.dirs, function (_, item) {
+                            html += '<div class="dir-item" data-path="' + escapeHtml(item.path) + '" style="padding:10px 12px;border-bottom:1px solid #f2f2f2;cursor:pointer;display:flex;justify-content:space-between;">' +
+                                '<span>📁 ' + escapeHtml(item.name) + '</span>' +
+                                (item.is_git_repo ? '<span style="color:#16baaa;">Git 仓库</span>' : '') +
+                                '</div>';
+                        });
+                    }
+                    $('#dir_picker_list').html(html);
+                    $('#dir_picker_list').off('click', '.dir-item').on('click', '.dir-item', function () {
+                        loadDirPicker($(this).attr('data-path'));
+                    });
+                },
+                error: function () {
+                    layer.msg('读取目录失败');
+                }
+            });
+        }
+
+        function dirPickerGoParent() {
+            if (dirPickerParent) {
+                loadDirPicker(dirPickerParent);
+            } else {
+                layer.msg('已经是根目录');
+            }
+        }
+
+        function dirPickerChoose() {
+            if (!dirPickerPath) {
+                return;
+            }
+            $('#' + dirPickerTarget + '_dir').val(dirPickerPath);
+            layer.close(dirPickerLayerIndex);
+        }
+
         layui.use('element', function () {
             var element = layui.element;
         });
@@ -106,10 +228,20 @@
                 var data = obj.data;
                 var layEvent = obj.event;
                 var tr = obj.tr;
+                if ('copyWebhook' == layEvent) {
+                    var webhookUrl = buildServiceWebhookUrl(data);
+                    if (!webhookUrl) {
+                        layer.msg('该服务暂无Webhook地址');
+                        return;
+                    }
+                    copyText(webhookUrl);
+                    return;
+                }
                 if ('edit' == layEvent) {
                     layer.open({
                         title: '编辑',
                         type: 1,
+                        area: ['700px', '82%'],
                         content: '<form class="layui-form" style="margin-top: 10px;margin-right: 60px;">' +
                             '  <div class="layui-form-item">\n' +
                             '    <label class="layui-form-label">中文名称</label>\n' +
@@ -126,8 +258,9 @@
                             '  <div class="layui-form-item">\n' +
                             '    <label class="layui-form-label">目录</label>\n' +
                             '    <div class="layui-input-inline">\n' +
-                            '      <input type="text" class="layui-input" id="u_dir" value="' + data.dir + '">\n' +
+                            '      <input type="text" class="layui-input" id="u_dir" value="' + escapeHtml(data.dir) + '">\n' +
                             '    </div>\n' +
+                            '    <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" onclick="openDirPicker(\'u\')">选择目录</button>\n' +
                             '  </div>' +
                             renderTemplateButtons('u') +
                             '  <div class="layui-form-item">\n' +
@@ -157,7 +290,26 @@
                             '  <div class="layui-form-item">\n' +
                             '    <label class="layui-form-label">备注</label>\n' +
                             '    <div class="layui-input-inline">\n' +
-                            '      <input type="text"  class="layui-input" id="u_remark" value="' + data.remark + '">\n' +
+                            '      <input type="text"  class="layui-input" id="u_remark" value="' + escapeHtml(data.remark) + '">\n' +
+                            '    </div>\n' +
+                            '  </div>' +
+                            '  <div class="layui-form-item">\n' +
+                            '    <label class="layui-form-label">Webhook地址</label>\n' +
+                            '    <div class="layui-input-inline">\n' +
+                            '      <input type="text" class="layui-input" id="u_webhook_url" readonly value="' + escapeHtml(buildServiceWebhookUrl(data)) + '">\n' +
+                            '    </div>\n' +
+                            '    <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" onclick="copyText(document.getElementById(\'u_webhook_url\').value)">复制</button>\n' +
+                            '  </div>' +
+                            '  <div class="layui-form-item">\n' +
+                            '    <label class="layui-form-label">Webhook分支</label>\n' +
+                            '    <div class="layui-input-inline">\n' +
+                            '      <input type="text" class="layui-input" id="u_webhook_branch" value="' + escapeHtml(data.webhook_branch || 'dev') + '">\n' +
+                            '    </div>\n' +
+                            '  </div>' +
+                            '  <div class="layui-form-item">\n' +
+                            '    <label class="layui-form-label">通知Webhook</label>\n' +
+                            '    <div class="layui-input-inline">\n' +
+                            '      <textarea class="layui-textarea" id="u_notify_urls" style="min-height:70px;" placeholder="每行一个机器人地址，留空使用系统默认配置">' + escapeHtml(data.notify_urls || '') + '</textarea>\n' +
                             '    </div>\n' +
                             '  </div>' +
                             '<div class="layui-form-item">\n' +
@@ -235,6 +387,7 @@
             layer.open({
                 title: '添加',
                 type: 1,
+                area: ['700px', '82%'],
                 content: '<form class="layui-form" style="margin-top: 20px;margin-right: 60px;">' +
                     '  <div class="layui-form-item">\n' +
                     '    <label class="layui-form-label">中文名称</label>\n' +
@@ -251,8 +404,9 @@
                     '  <div class="layui-form-item">\n' +
                     '    <label class="layui-form-label">目录</label>\n' +
                     '    <div class="layui-input-inline">\n' +
-                    '      <input type="text" class="layui-input" id="i_dir" value="">\n' +
+                    '      <input type="text" class="layui-input" id="i_dir" value="/data/wwwroot">\n' +
                     '    </div>\n' +
+                    '    <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" onclick="openDirPicker(\'i\')">选择目录</button>\n' +
                     '  </div>' +
                     renderTemplateButtons('i') +
                     '  <div class="layui-form-item">\n' +
@@ -285,6 +439,18 @@
                     '      <input type="text"  class="layui-input" id="i_remark" value="">\n' +
                     '    </div>\n' +
                     '  </div>' +
+                    '  <div class="layui-form-item">\n' +
+                    '    <label class="layui-form-label">Webhook分支</label>\n' +
+                    '    <div class="layui-input-inline">\n' +
+                    '      <input type="text" class="layui-input" id="i_webhook_branch" value="dev">\n' +
+                    '    </div>\n' +
+                    '  </div>' +
+                    '  <div class="layui-form-item">\n' +
+                    '    <label class="layui-form-label">通知Webhook</label>\n' +
+                    '    <div class="layui-input-inline">\n' +
+                    '      <textarea class="layui-textarea" id="i_notify_urls" style="min-height:70px;" placeholder="每行一个机器人地址，留空使用系统默认配置"></textarea>\n' +
+                    '    </div>\n' +
+                    '  </div>' +
                     '<div class="layui-form-item">\n' +
                     '    <div class="layui-input-block">\n' +
                     '      <button class="layui-btn" type="button" onclick="add()">确定修改</button>\n' +
@@ -305,10 +471,12 @@
             var cmd_restart = $("#i_cmd_restart").val();
             var port = $("#i_port").val();
             var remark = $("#i_remark").val();
+            var webhook_branch = $("#i_webhook_branch").val();
+            var notify_urls = $("#i_notify_urls").val();
             $.ajax({
                 url: base_url + 'service/add',
                 type: 'POST',
-                data: JSON.stringify({ "title": title, "name": name, "dir": dir, "cmd_start": cmd_start, "cmd_stop": cmd_stop, "cmd_restart": cmd_restart, "port": parseInt(port), "remark": remark }),
+                data: JSON.stringify({ "title": title, "name": name, "dir": dir, "cmd_start": cmd_start, "cmd_stop": cmd_stop, "cmd_restart": cmd_restart, "port": parseInt(port), "remark": remark, "webhook_branch": webhook_branch, "notify_urls": notify_urls }),
                 contentType: 'application/json',
                 success: function (r) {
                     if (r.code == 0) {
@@ -330,10 +498,12 @@
             var cmd_restart = $("#u_cmd_restart").val();
             var port = $("#u_port").val();
             var remark = $("#u_remark").val();
+            var webhook_branch = $("#u_webhook_branch").val();
+            var notify_urls = $("#u_notify_urls").val();
             $.ajax({
                 url: base_url + 'service/update',
                 type: 'POST',
-                data: JSON.stringify({ "id": parseInt(id), "title": title, "name": name, "dir": dir, "cmd_start": cmd_start, "cmd_stop": cmd_stop, "cmd_restart": cmd_restart, "port": parseInt(port), "remark": remark }),
+                data: JSON.stringify({ "id": parseInt(id), "title": title, "name": name, "dir": dir, "cmd_start": cmd_start, "cmd_stop": cmd_stop, "cmd_restart": cmd_restart, "port": parseInt(port), "remark": remark, "webhook_branch": webhook_branch, "notify_urls": notify_urls }),
                 contentType: 'application/json',
                 success: function (r) {
                     if (r.code == 0) {
@@ -362,6 +532,7 @@
     </script>
     <script type="text/html" id="bar">
         <a class="layui-btn layui-btn-xs" lay-event="edit">编辑</a>
+        <a class="layui-btn layui-btn-xs layui-btn-normal" lay-event="copyWebhook">Webhook</a>
         <a class="layui-btn layui-btn-xs" lay-event="more">
             更多 
             <i class="layui-icon layui-icon-down"></i>
