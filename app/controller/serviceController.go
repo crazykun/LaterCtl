@@ -12,11 +12,14 @@ import (
 
 type ServiceController struct {
 	serviceService *service.ServiceService
+	logService     *service.LogService
 }
 
 func NewServiceController() *ServiceController {
+	db := global.GetDefaultDb()
 	return &ServiceController{
-		serviceService: service.NewServiceService(global.GetDefaultDb()),
+		serviceService: service.NewServiceService(db),
+		logService:     service.NewLogService(db),
 	}
 }
 
@@ -32,6 +35,27 @@ func (s *ServiceController) ListDirectories(c *gin.Context) {
 		return
 	}
 	common.Success(c, result)
+}
+
+// Logs 查看服务最近操作日志
+func (s *ServiceController) Logs(c *gin.Context) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id <= 0 {
+		common.Error(c, "无效的ID参数")
+		return
+	}
+
+	limit, err := strconv.Atoi(c.DefaultQuery("limit", "30"))
+	if err != nil || limit <= 0 || limit > 200 {
+		limit = 30
+	}
+
+	logs, err := s.logService.GetServiceLogs(c.Request.Context(), id, limit)
+	if err != nil {
+		common.HandleBusinessError(c, err)
+		return
+	}
+	common.Success(c, logs)
 }
 
 func (s *ServiceController) Add(c *gin.Context) {

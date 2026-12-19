@@ -179,6 +179,7 @@ func buildMainRouter() *gin.Engine {
 			services.POST("/delete/:id", serviceController.DeleteById)
 			services.GET("/all", serviceController.FindAll)
 			services.GET("/dirs", serviceController.ListDirectories)
+			services.GET("/logs/:id", serviceController.Logs)
 			services.POST("/update", serviceController.Update)
 		}
 
@@ -191,6 +192,7 @@ func buildMainRouter() *gin.Engine {
 			cmd.POST("/restart/:id", cmdController.Restart)
 			cmd.POST("/force-restart/:id", cmdController.ForcedRestart)
 			cmd.POST("/kill/:id", cmdController.Kill)
+			cmd.POST("/update/:id", cmdController.Update)
 		}
 
 		// 批量操作
