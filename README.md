@@ -41,7 +41,7 @@ mysql -u root -p later_ctl < db.sql
 
 3. **配置应用**
 
-编辑 `config.yml` 中的数据库连接，按需修改 `server.host`、`webhook`、`notify` 等配置。
+本地默认使用 `config.yml`。服务器部署推荐使用不纳入 Git 的 `dev.yml` 保存服务器专属配置（`restart.sh` 会在 `dev.yml` 不存在时从 `config.yml` 复制一份，并以 `-c dev.yml` 启动；配置面板 / 初始化写入的数据库连接配置也会保存到 `dev.yml`），避免 `git pull` 覆盖已初始化配置。
 
 4. **运行应用**
 
