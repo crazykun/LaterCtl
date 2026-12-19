@@ -165,9 +165,79 @@
             text-align: center;
             color: #999;
         }
+        .service-form {
+            padding: 18px 22px 8px;
+        }
+        .form-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 14px 18px;
+        }
+        .form-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 0;
+        }
+        .form-row.full {
+            grid-column: 1 / -1;
+        }
+        .form-label {
+            flex: 0 0 96px;
+            margin: 0;
+            color: #333;
+            font-size: 13px;
+            line-height: 36px;
+            text-align: right;
+            white-space: nowrap;
+        }
+        .form-control {
+            flex: 1;
+            min-width: 0;
+            height: 36px;
+            box-sizing: border-box;
+        }
+        textarea.form-control {
+            height: 86px;
+            padding: 8px 10px;
+            line-height: 1.5;
+        }
+        .field-buttons {
+            flex: 1;
+            display: flex;
+            gap: 8px;
+            min-width: 0;
+        }
+        .field-buttons .layui-btn {
+            flex: 0 0 auto;
+            margin: 0;
+        }
+        .form-actions {
+            grid-column: 1 / -1;
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+            margin-top: 10px;
+            padding-top: 14px;
+            border-top: 1px solid #f0f0f0;
+        }
+        .template-buttons {
+            flex: 1;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+            line-height: 36px;
+        }
+        .template-buttons .layui-btn {
+            margin: 0;
+        }
         @media (max-width: 900px) {
             .stat-cards {
                 grid-template-columns: repeat(2, 1fr);
+            }
+            .form-grid {
+                grid-template-columns: 1fr;
             }
         }
     </style>
@@ -305,11 +375,11 @@
             if (!serviceTemplates || serviceTemplates.length === 0) {
                 return '';
             }
-            var html = '<div class="layui-form-item">' +
-                '<label class="layui-form-label">快速模板</label>' +
-                '<div class="layui-input-block" style="line-height:38px;">';
+            var html = '<div class="form-row full">' +
+                '<label class="form-label">快速模板</label>' +
+                '<div class="template-buttons">';
             for (var i = 0; i < serviceTemplates.length; i++) {
-                html += '<button type="button" class="layui-btn layui-btn-xs layui-btn-normal" style="margin:0 6px 0 0;" onclick="applyTemplate(\'' + prefix + '\',' + i + ')">' + escapeHtml(serviceTemplates[i].name) + '</button>';
+                html += '<button type="button" class="layui-btn layui-btn-xs layui-btn-normal" onclick="applyTemplate(\'' + prefix + '\',' + i + ')">' + escapeHtml(serviceTemplates[i].name) + '</button>';
             }
             html += '</div></div>';
             return html;
@@ -644,7 +714,7 @@
                     layer.open({
                         title: '编辑：' + (data.title || data.name),
                         type: 1,
-                        area: ['720px', '84%'],
+                        area: ['780px', '84%'],
                         content: buildServiceForm('u', data)
                     });
                     return;
@@ -752,7 +822,7 @@
                 layer.open({
                     title: '添加服务',
                     type: 1,
-                    area: ['720px', '84%'],
+                    area: ['780px', '84%'],
                     content: buildServiceForm('i', null)
                 });
             });
@@ -819,91 +889,71 @@
             var webhookUrl = isEdit ? buildServiceWebhookUrl(data) : '';
             var webhookField = '';
             if (isEdit) {
-                webhookField = '<div class="layui-form-item">\n' +
-                    '    <label class="layui-form-label">Webhook地址</label>\n' +
-                    '    <div class="layui-input-inline">\n' +
-                    '      <input type="text" class="layui-input" id="' + prefix + '_webhook_url" readonly value="' + escapeHtml(webhookUrl) + '">\n' +
-                    '    </div>\n' +
-                    '    <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" onclick="copyText(document.getElementById(\'' + prefix + '_webhook_url\').value)">复制</button>\n' +
-                    '  </div>\n';
+                webhookField = '<div class="form-row full">' +
+                    '<label class="form-label">Webhook地址</label>' +
+                    '<input type="text" class="layui-input form-control" id="' + prefix + '_webhook_url" readonly value="' + escapeHtml(webhookUrl) + '">' +
+                    '<button type="button" class="layui-btn layui-btn-sm layui-btn-primary" onclick="copyText(document.getElementById(\'' + prefix + '_webhook_url\').value)">复制</button>' +
+                    '</div>';
             }
 
-            return '<form class="layui-form" style="padding:18px 24px 10px 0;">' +
-                '<div class="layui-form-item">\n' +
-                '    <label class="layui-form-label">中文名称</label>\n' +
-                '    <div class="layui-input-inline">\n' +
-                '      <input type="text" class="layui-input" id="' + prefix + '_title" value="' + escapeHtml(data.title || '') + '">\n' +
-                '    </div>\n' +
-                '  </div>' +
-                '<div class="layui-form-item">\n' +
-                '    <label class="layui-form-label">英文标识</label>\n' +
-                '    <div class="layui-input-inline">\n' +
-                '      <input type="text" class="layui-input" id="' + prefix + '_name" value="' + escapeHtml(data.name || '') + '">\n' +
-                '    </div>\n' +
-                '  </div>' +
-                '<div class="layui-form-item">\n' +
-                '    <label class="layui-form-label">项目目录</label>\n' +
-                '    <div class="layui-input-inline" style="width: calc(100% - 220px);">\n' +
-                '      <input type="text" class="layui-input" id="' + prefix + '_dir" value="' + escapeHtml(data.dir || '/data/wwwroot') + '">\n' +
-                '    </div>\n' +
-                '    <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" onclick="openDirPicker(\'' + prefix + '\')">选择目录</button>\n' +
-                '    <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" onclick="detectProjectCommands(\'' + prefix + '\', document.getElementById(\'' + prefix + '_dir\').value, false)">自动识别</button>\n' +
-                '  </div>' +
+            return '<form class="service-form">' +
+                '<div class="form-grid">' +
+                '<div class="form-row">' +
+                '<label class="form-label">中文名称</label>' +
+                '<input type="text" class="layui-input form-control" id="' + prefix + '_title" value="' + escapeHtml(data.title || '') + '">' +
+                '</div>' +
+                '<div class="form-row">' +
+                '<label class="form-label">英文标识</label>' +
+                '<input type="text" class="layui-input form-control" id="' + prefix + '_name" value="' + escapeHtml(data.name || '') + '">' +
+                '</div>' +
+                '<div class="form-row full">' +
+                '<label class="form-label">项目目录</label>' +
+                '<input type="text" class="layui-input form-control" id="' + prefix + '_dir" value="' + escapeHtml(data.dir || '/data/wwwroot') + '">' +
+                '<div class="field-buttons">' +
+                '<button type="button" class="layui-btn layui-btn-sm layui-btn-primary" onclick="openDirPicker(\'' + prefix + '\')">选择目录</button>' +
+                '<button type="button" class="layui-btn layui-btn-sm layui-btn-normal" onclick="detectProjectCommands(\'' + prefix + '\', document.getElementById(\'' + prefix + '_dir\').value, false)">自动识别</button>' +
+                '</div>' +
+                '</div>' +
                 renderTemplateButtons(prefix) +
-                '<div class="layui-form-item">\n' +
-                '    <label class="layui-form-label">启动命令</label>\n' +
-                '    <div class="layui-input-block">\n' +
-                '      <input type="text" class="layui-input" id="' + prefix + '_cmd_start" value="' + escapeHtml(data.cmd_start || '') + '" placeholder="如 ./start.sh">\n' +
-                '    </div>\n' +
-                '  </div>' +
-                '<div class="layui-form-item">\n' +
-                '    <label class="layui-form-label">停止命令</label>\n' +
-                '    <div class="layui-input-block">\n' +
-                '      <input type="text" class="layui-input" id="' + prefix + '_cmd_stop" value="' + escapeHtml(data.cmd_stop || '') + '" placeholder="留空则按端口停止">\n' +
-                '    </div>\n' +
-                '  </div>' +
-                '<div class="layui-form-item">\n' +
-                '    <label class="layui-form-label">重启命令</label>\n' +
-                '    <div class="layui-input-block">\n' +
-                '      <input type="text" class="layui-input" id="' + prefix + '_cmd_restart" value="' + escapeHtml(data.cmd_restart || '') + '" placeholder="留空则执行停止 + 启动">\n' +
-                '    </div>\n' +
-                '  </div>' +
-                '<div class="layui-form-item">\n' +
-                '    <label class="layui-form-label">端口</label>\n' +
-                '    <div class="layui-input-inline">\n' +
-                '      <input type="number" class="layui-input" id="' + prefix + '_port" value="' + escapeHtml(data.port || '') + '">\n' +
-                '    </div>\n' +
-                '    <label class="inline-check" style="line-height:38px;">\n' +
-                '      <input type="checkbox" id="' + prefix + '_auto_restart" ' + autoRestartChecked + '>\n' +
-                '      <span>更新代码后自动重启</span>\n' +
-                '    </label>\n' +
-                '  </div>' +
-                '<div class="layui-form-item">\n' +
-                '    <label class="layui-form-label">Webhook分支</label>\n' +
-                '    <div class="layui-input-inline">\n' +
-                '      <input type="text" class="layui-input" id="' + prefix + '_webhook_branch" value="' + escapeHtml(data.webhook_branch || 'dev') + '">\n' +
-                '    </div>\n' +
-                '  </div>' +
+                '<div class="form-row full">' +
+                '<label class="form-label">启动命令</label>' +
+                '<input type="text" class="layui-input form-control" id="' + prefix + '_cmd_start" value="' + escapeHtml(data.cmd_start || '') + '" placeholder="如 ./start.sh">' +
+                '</div>' +
+                '<div class="form-row full">' +
+                '<label class="form-label">停止命令</label>' +
+                '<input type="text" class="layui-input form-control" id="' + prefix + '_cmd_stop" value="' + escapeHtml(data.cmd_stop || '') + '" placeholder="留空则按端口停止">' +
+                '</div>' +
+                '<div class="form-row full">' +
+                '<label class="form-label">重启命令</label>' +
+                '<input type="text" class="layui-input form-control" id="' + prefix + '_cmd_restart" value="' + escapeHtml(data.cmd_restart || '') + '" placeholder="留空则执行停止 + 启动">' +
+                '</div>' +
+                '<div class="form-row">' +
+                '<label class="form-label">端口</label>' +
+                '<input type="number" class="layui-input form-control" id="' + prefix + '_port" value="' + escapeHtml(data.port || '') + '">' +
+                '</div>' +
+                '<div class="form-row">' +
+                '<label class="form-label">Webhook分支</label>' +
+                '<input type="text" class="layui-input form-control" id="' + prefix + '_webhook_branch" value="' + escapeHtml(data.webhook_branch || 'dev') + '">' +
+                '</div>' +
                 (isEdit ? webhookField : '') +
-                '<div class="layui-form-item">\n' +
-                '    <label class="layui-form-label">通知Webhook</label>\n' +
-                '    <div class="layui-input-block">\n' +
-                '      <textarea class="layui-textarea" id="' + prefix + '_notify_urls" style="min-height:76px;" placeholder="每行一个机器人地址，留空使用系统默认配置">' + escapeHtml(data.notify_urls || '') + '</textarea>\n' +
-                '    </div>\n' +
-                '  </div>' +
-                '<div class="layui-form-item">\n' +
-                '    <label class="layui-form-label">备注</label>\n' +
-                '    <div class="layui-input-block">\n' +
-                '      <input type="text" class="layui-input" id="' + prefix + '_remark" value="' + escapeHtml(data.remark || '') + '">\n' +
-                '    </div>\n' +
-                '  </div>' +
+                '<div class="form-row full">' +
+                '<label class="form-label">通知Webhook</label>' +
+                '<textarea class="layui-textarea form-control" id="' + prefix + '_notify_urls" placeholder="每行一个机器人地址，留空使用系统默认配置">' + escapeHtml(data.notify_urls || '') + '</textarea>' +
+                '</div>' +
+                '<div class="form-row full">' +
+                '<label class="form-label">更新后重启</label>' +
+                '<label class="inline-check"><input type="checkbox" id="' + prefix + '_auto_restart" ' + autoRestartChecked + '><span>更新代码后自动重启</span></label>' +
+                '</div>' +
+                '<div class="form-row full">' +
+                '<label class="form-label">备注</label>' +
+                '<input type="text" class="layui-input form-control" id="' + prefix + '_remark" value="' + escapeHtml(data.remark || '') + '">' +
+                '</div>' +
                 (isEdit ? '<input type="hidden" id="' + prefix + '_id" value="' + data.id + '">' : '') +
-                '<div class="layui-form-item">\n' +
-                '    <div class="layui-input-block">\n' +
-                '      <button class="layui-btn" type="button" onclick="' + (isEdit ? 'update()' : 'add()') + '">' + (isEdit ? '确定修改' : '确定添加') + '</button>\n' +
-                '      <button type="reset" class="layui-btn layui-btn-primary">重置</button>\n' +
-                '    </div>\n' +
-                '  </div>' +
+                '<div class="form-actions">' +
+                '<button class="layui-btn" type="button" onclick="' + (isEdit ? 'update()' : 'add()') + '">' + (isEdit ? '确定修改' : '确定添加') + '</button>' +
+                '<button type="reset" class="layui-btn layui-btn-primary">重置</button>' +
+                '</div>' +
+                '</div>' +
                 '</form>';
         }
     </script>
