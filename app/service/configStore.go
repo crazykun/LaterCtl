@@ -80,6 +80,24 @@ func EnsureRuntimeSchema(db *gorm.DB) error {
 		Update("webhook_branch", "dev").Error; err != nil {
 		return fmt.Errorf("初始化服务Webhook分支失败: %w", err)
 	}
+
+	// 旧版本自动识别曾为 EasySwoole 填充 server restart；
+	// 部分 EasySwoole 版本不支持该命令，这里统一改为「停止 + 启动」。
+	var easySwooleServices []model.ServiceModel
+	if err := db.Where("cmd_restart LIKE ?", "%easyswoole server restart%").
+		Find(&easySwooleServices).Error; err != nil {
+		return fmt.Errorf("查询旧版EasySwoole重启命令失败: %w", err)
+	}
+	for _, svc := range easySwooleServices {
+		detection, err := DetectProjectTemplate(svc.Dir)
+		if err != nil || detection.ProjectType != "easyswoole" {
+			continue
+		}
+		if err := db.Model(&model.ServiceModel{}).Where("id = ?", svc.Id).
+			Update("cmd_restart", "").Error; err != nil {
+			return fmt.Errorf("清理服务 %d 不支持的EasySwoole重启命令失败: %w", svc.Id, err)
+		}
+	}
 	return nil
 }
 
