@@ -248,6 +248,7 @@
         <div class="page-header">
             <h2>服务管理</h2>
             <div class="page-actions">
+                <a class="layui-btn layui-btn-sm layui-btn-primary" href="/logs">操作日志</a>
                 <a class="layui-btn layui-btn-sm layui-btn-primary" href="/settings">配置面板</a>
                 <button class="layui-btn layui-btn-sm" id="add_btn">添加服务</button>
             </div>
@@ -567,6 +568,19 @@
             $('#' + prefix + '_cmd_start').val(info.cmd_start || '');
             $('#' + prefix + '_cmd_stop').val(info.cmd_stop || '');
             $('#' + prefix + '_cmd_restart').val(info.cmd_restart || '');
+            if (info.project_type === 'php') {
+                $('#' + prefix + '_auto_restart').prop('checked', false);
+            }
+        }
+
+        function hasServiceCommands(data) {
+            var has = $.trim(data.cmd_start || '') !== '' ||
+                $.trim(data.cmd_stop || '') !== '' ||
+                $.trim(data.cmd_restart || '') !== '';
+            if (!has) {
+                layer.msg('该项目未配置启动 / 停止命令，仅支持更新代码');
+            }
+            return has;
         }
 
         layui.use('layer', function () {
@@ -681,6 +695,9 @@
                 var layEvent = obj.event;
 
                 if (layEvent === 'start' || layEvent === 'stop' || layEvent === 'restart') {
+                    if (!hasServiceCommands(data)) {
+                        return;
+                    }
                     var actionNames = { start: '启动', stop: '停止', restart: '重启' };
                     layer.confirm('确定' + actionNames[layEvent] + '吗？', function (index) {
                         operation(index, data.id, 'cmd/' + layEvent + '/');
@@ -743,10 +760,16 @@
                                     operation(index, data.id, 'service/delete/');
                                 });
                             } else if (menudata.id === 'force_restart') {
+                                if (!hasServiceCommands(data)) {
+                                    return;
+                                }
                                 layer.confirm('确定强制重启吗？', function (index) {
                                     operation(index, data.id, 'cmd/force-restart/');
                                 });
                             } else if (menudata.id === 'kill') {
+                                if (!hasServiceCommands(data)) {
+                                    return;
+                                }
                                 layer.confirm('确定强制关闭吗？', function (index) {
                                     operation(index, data.id, 'cmd/kill/');
                                 });
@@ -844,23 +867,38 @@
                         return;
                     }
                     var logs = r.data || [];
+                    var opNames = {
+                        start: '启动', stop: '停止', restart: '重启',
+                        force_restart: '强制重启', kill: '强杀',
+                        update_code: '更新代码', webhook_update: 'Webhook更新'
+                    };
                     var html = '';
                     if (logs.length === 0) {
                         html = '<div class="empty-tip">暂无操作日志</div>';
                     } else {
                         $.each(logs, function (_, item) {
                             var statusText = item.status === 'success' ? '成功' : '失败';
-                            var statusClass = item.status === 'success' ? 'log-status-success' : 'log-status-failed';
-                            var output = item.output || item.error || '-';
+                            var output = item.output || '';
+                            var errorText = item.error || '';
+                            var content = output;
+                            if (errorText) {
+                                content = (content ? content + '\n' : '') + '错误: ' + errorText;
+                            }
+                            if (!content) {
+                                content = '-';
+                            }
                             html += '<div class="log-item">' +
                                 '<div class="log-head">' +
-                                '<span><b>' + escapeHtml(item.operation) + '</b> · ' + escapeHtml(statusText) + ' · ' + (item.duration || 0) + 'ms</span>' +
-                                '<span>' + escapeHtml(item.created_at || '') + '</span>' +
+                                '<span><b>' + escapeHtml(opNames[item.operation] || item.operation) + '</b> · ' +
+                                '<span class="' + (item.status === 'success' ? 'log-status-success' : 'log-status-failed') + '">' + escapeHtml(statusText) + '</span> · ' +
+                                (item.duration || 0) + 'ms</span>' +
+                                '<span>' + escapeHtml((item.created_at || '').replace('T', ' ').slice(0, 19)) + '</span>' +
                                 '</div>' +
-                                '<div class="log-output">' + escapeHtml(output) + '</div>' +
+                                '<div class="log-output">' + escapeHtml(content) + '</div>' +
                                 '</div>';
                         });
                     }
+                    html += '<div style="text-align:right;margin-top:8px;"><a class="layui-btn layui-btn-xs layui-btn-primary" href="/logs">查看全部日志</a></div>';
                     layer.open({
                         title: '操作日志：' + serviceName,
                         type: 1,
@@ -917,7 +955,7 @@
                 renderTemplateButtons(prefix) +
                 '<div class="form-row full">' +
                 '<label class="form-label">启动命令</label>' +
-                '<input type="text" class="layui-input form-control" id="' + prefix + '_cmd_start" value="' + escapeHtml(data.cmd_start || '') + '" placeholder="如 ./start.sh">' +
+                '<input type="text" class="layui-input form-control" id="' + prefix + '_cmd_start" value="' + escapeHtml(data.cmd_start || '') + '" placeholder="如 ./start.sh；PHP-FPM 项目可留空">' +
                 '</div>' +
                 '<div class="form-row full">' +
                 '<label class="form-label">停止命令</label>' +
@@ -1009,27 +1047,31 @@
             var name = $.trim($('#' + prefix + '_name').val());
             var dir = $.trim($('#' + prefix + '_dir').val());
             var cmd_start = $.trim($('#' + prefix + '_cmd_start').val());
+            var cmd_stop = $.trim($('#' + prefix + '_cmd_stop').val());
+            var cmd_restart = $.trim($('#' + prefix + '_cmd_restart').val());
             var port = parseInt($('#' + prefix + '_port').val(), 10) || 0;
-            if (!title || !name || !dir || !cmd_start || !port) {
-                layer.msg('请填写项目名称、目录、启动命令和端口');
+            if (!title || !name || !dir || !port) {
+                layer.msg('请填写项目名称、项目目录和端口');
                 return null;
             }
             if (port < 1 || port > 65535) {
                 layer.msg('端口必须在 1-65535 之间');
                 return null;
             }
+            var autoRestart = $('#' + prefix + '_auto_restart').is(':checked') &&
+                (cmd_start !== '' || cmd_stop !== '' || cmd_restart !== '');
             return {
                 title: title,
                 name: name,
                 dir: dir,
                 cmd_start: cmd_start,
-                cmd_stop: $.trim($('#' + prefix + '_cmd_stop').val()),
-                cmd_restart: $.trim($('#' + prefix + '_cmd_restart').val()),
+                cmd_stop: cmd_stop,
+                cmd_restart: cmd_restart,
                 port: port,
                 remark: $.trim($('#' + prefix + '_remark').val()),
                 webhook_branch: $.trim($('#' + prefix + '_webhook_branch').val()) || 'dev',
                 notify_urls: $('#' + prefix + '_notify_urls').val(),
-                auto_restart: $('#' + prefix + '_auto_restart').is(':checked')
+                auto_restart: autoRestart
             };
         }
 

@@ -148,15 +148,20 @@ func (c *CommandService) RestartService(ctx context.Context, serviceId int64) (s
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
 
+	startTime := time.Now()
+
 	// 获取服务信息
 	service, err := c.serviceService.GetServiceById(ctx, serviceId)
 	if err != nil {
+		c.logService.LogOperation(ctx, serviceId, "restart", "failed", "", err.Error(), time.Since(startTime))
 		return "", err
 	}
 
 	port := strconv.Itoa(int(service.Port))
 	if isRunning, _ := utils.IsPortInUse(port); !isRunning {
-		return "", common.NewBusinessError(common.ErrCodeServiceStopped, "服务未运行")
+		err := common.NewBusinessError(common.ErrCodeServiceStopped, "服务未运行")
+		c.logService.LogOperation(ctx, serviceId, "restart", "failed", "", err.Error(), time.Since(startTime))
+		return "", err
 	}
 
 	var output string
@@ -164,29 +169,38 @@ func (c *CommandService) RestartService(ctx context.Context, serviceId int64) (s
 	if service.CmdRestart != "" {
 		output, err = c.executeCommand(ctx, service.CmdRestart, service.Dir)
 		if err != nil {
-			return output, common.WrapError(common.ErrCodeCommandFailed, "重启服务失败", err)
+			bizErr := common.WrapError(common.ErrCodeCommandFailed, "重启服务失败", err)
+			c.logService.LogOperation(ctx, serviceId, "restart", "failed", output, bizErr.Error(), time.Since(startTime))
+			return output, bizErr
 		}
+		c.logService.LogOperation(ctx, serviceId, "restart", "success", output, "", time.Since(startTime))
 	} else {
 		// 没有重启命令，先停止再启动
 		c.mutex.Unlock() // 临时释放锁避免死锁
 		stopOutput, err := c.StopService(ctx, serviceId)
 		if err != nil {
 			c.mutex.Lock()
+			c.logService.LogOperation(ctx, serviceId, "restart", "failed", stopOutput, err.Error(), time.Since(startTime))
 			return stopOutput, err
 		}
 
 		// 等待端口释放
 		if err := utils.WaitForPortFree(port, 5*time.Second); err != nil {
 			c.mutex.Lock()
-			return stopOutput, common.WrapError(common.ErrCodeCommandFailed, "等待端口释放失败", err)
+			bizErr := common.WrapError(common.ErrCodeCommandFailed, "等待端口释放失败", err)
+			c.logService.LogOperation(ctx, serviceId, "restart", "failed", stopOutput, bizErr.Error(), time.Since(startTime))
+			return stopOutput, bizErr
 		}
 
 		startOutput, err := c.StartService(ctx, serviceId)
 		c.mutex.Lock()
 		if err != nil {
+			output = fmt.Sprintf("停止输出:\n%s\n启动输出:\n%s", stopOutput, startOutput)
+			c.logService.LogOperation(ctx, serviceId, "restart", "failed", output, err.Error(), time.Since(startTime))
 			return startOutput, err
 		}
 		output = fmt.Sprintf("停止输出:\n%s\n启动输出:\n%s", stopOutput, startOutput)
+		c.logService.LogOperation(ctx, serviceId, "restart", "success", output, "", time.Since(startTime))
 	}
 
 	return output, nil
@@ -197,14 +211,19 @@ func (c *CommandService) ForceRestartService(ctx context.Context, serviceId int6
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
 
+	startTime := time.Now()
+
 	// 获取服务信息
 	service, err := c.serviceService.GetServiceById(ctx, serviceId)
 	if err != nil {
+		c.logService.LogOperation(ctx, serviceId, "force_restart", "failed", "", err.Error(), time.Since(startTime))
 		return "", err
 	}
 
 	if service.CmdStart == "" {
-		return "", common.NewBusinessError(common.ErrCodeInvalidParam, "启动命令未配置")
+		err := common.NewBusinessError(common.ErrCodeInvalidParam, "启动命令未配置")
+		c.logService.LogOperation(ctx, serviceId, "force_restart", "failed", "", err.Error(), time.Since(startTime))
+		return "", err
 	}
 
 	port := strconv.Itoa(int(service.Port))
@@ -214,30 +233,40 @@ func (c *CommandService) ForceRestartService(ctx context.Context, serviceId int6
 	if isRunning, _ := utils.IsPortInUse(port); isRunning {
 		stopOutput, err = utils.Kill(port)
 		if err != nil {
-			return stopOutput, common.WrapError(common.ErrCodeCommandFailed, "强制终止服务失败", err)
+			bizErr := common.WrapError(common.ErrCodeCommandFailed, "强制终止服务失败", err)
+			c.logService.LogOperation(ctx, serviceId, "force_restart", "failed", stopOutput, bizErr.Error(), time.Since(startTime))
+			return stopOutput, bizErr
 		}
 
 		// 等待端口释放
 		if err := utils.WaitForPortFree(port, 5*time.Second); err != nil {
-			return stopOutput, common.WrapError(common.ErrCodeCommandFailed, "等待端口释放失败", err)
+			bizErr := common.WrapError(common.ErrCodeCommandFailed, "等待端口释放失败", err)
+			c.logService.LogOperation(ctx, serviceId, "force_restart", "failed", stopOutput, bizErr.Error(), time.Since(startTime))
+			return stopOutput, bizErr
 		}
 	}
 
 	// 启动服务
 	startOutput, err := c.executeCommand(ctx, service.CmdStart, service.Dir)
 	if err != nil {
-		return startOutput, common.WrapError(common.ErrCodeCommandFailed, "启动服务失败", err)
+		bizErr := common.WrapError(common.ErrCodeCommandFailed, "启动服务失败", err)
+		c.logService.LogOperation(ctx, serviceId, "force_restart", "failed", startOutput, bizErr.Error(), time.Since(startTime))
+		return startOutput, bizErr
 	}
 
 	// 等待服务启动完成
 	if err := c.waitForServiceStart(port, 3*time.Second); err != nil {
-		return startOutput, common.WrapError(common.ErrCodeCommandFailed, "服务启动超时", err)
+		bizErr := common.WrapError(common.ErrCodeCommandFailed, "服务启动超时", err)
+		c.logService.LogOperation(ctx, serviceId, "force_restart", "failed", startOutput, bizErr.Error(), time.Since(startTime))
+		return startOutput, bizErr
 	}
 
+	output := startOutput
 	if stopOutput != "" {
-		return fmt.Sprintf("强制终止输出:\n%s\n启动输出:\n%s", stopOutput, startOutput), nil
+		output = fmt.Sprintf("强制终止输出:\n%s\n启动输出:\n%s", stopOutput, startOutput)
 	}
-	return startOutput, nil
+	c.logService.LogOperation(ctx, serviceId, "force_restart", "success", output, "", time.Since(startTime))
+	return output, nil
 }
 
 // KillService 强制终止服务
@@ -245,23 +274,31 @@ func (c *CommandService) KillService(ctx context.Context, serviceId int64) (stri
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
 
+	startTime := time.Now()
+
 	// 获取服务信息
 	service, err := c.serviceService.GetServiceById(ctx, serviceId)
 	if err != nil {
+		c.logService.LogOperation(ctx, serviceId, "kill", "failed", "", err.Error(), time.Since(startTime))
 		return "", err
 	}
 
 	port := strconv.Itoa(int(service.Port))
 	if isRunning, _ := utils.IsPortInUse(port); !isRunning {
-		return "", common.NewBusinessError(common.ErrCodeServiceStopped, "服务未运行")
+		err := common.NewBusinessError(common.ErrCodeServiceStopped, "服务未运行")
+		c.logService.LogOperation(ctx, serviceId, "kill", "failed", "", err.Error(), time.Since(startTime))
+		return "", err
 	}
 
 	// 强制终止进程
 	output, err := utils.Kill(port)
 	if err != nil {
-		return output, common.WrapError(common.ErrCodeCommandFailed, "强制终止服务失败", err)
+		bizErr := common.WrapError(common.ErrCodeCommandFailed, "强制终止服务失败", err)
+		c.logService.LogOperation(ctx, serviceId, "kill", "failed", output, bizErr.Error(), time.Since(startTime))
+		return output, bizErr
 	}
 
+	c.logService.LogOperation(ctx, serviceId, "kill", "success", output, "", time.Since(startTime))
 	return output, nil
 }
 
@@ -299,6 +336,10 @@ func (c *CommandService) UpdateCode(ctx context.Context, serviceId int64) (strin
 	}
 
 	autoRestart := service.AutoRestart
+	if strings.TrimSpace(service.CmdStart) == "" && strings.TrimSpace(service.CmdRestart) == "" {
+		// PHP-FPM 等无需进程管理的项目：仅更新代码，不重启
+		autoRestart = false
+	}
 	c.mutex.Unlock()
 
 	output := pullOutput

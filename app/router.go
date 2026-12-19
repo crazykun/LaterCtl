@@ -165,10 +165,13 @@ func buildMainRouter() *gin.Engine {
 
 	// 首页
 	r.GET("/", controller.NewServiceController().Index)
+	logController := controller.NewLogController()
+	r.GET("/logs", logController.Index)
 
 	// API路由组
 	api := r.Group("/api/v1")
 	{
+		api.GET("/logs", logController.List)
 		// 服务管理
 		services := api.Group("/service")
 		{
