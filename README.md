@@ -120,13 +120,14 @@ Webhook 配置已从全局配置迁移到每个服务项目：
   - **更新代码后自动重启**：开启时更新后自动重启 / 启动服务；关闭时仅拉取代码，不重启
   - **重启前置脚本**：更新代码后、重启服务前执行（例如 `./9507.sh`），留空则不执行
 - 服务列表可直接点击「更新」手动拉取最新代码（普通更新保持 `git pull --ff-only`）；是否自动重启由服务的「更新代码后自动重启」配置决定
+- 编辑服务可勾选「更新后发送通知」；勾选后优先使用项目「通知Webhook」，留空时自动使用 `/settings` 中的系统默认机器人配置；取消勾选则该项目不发送通知
 - 服务列表「强制更新」按钮会执行：`git checkout -f` → `git clean -f` → `git pull --ff-only` → 执行重启前置脚本 → 重启 / 启动服务（未配置启动命令时跳过重启）；界面有按钮说明和确认弹窗，会丢弃本地未提交修改并删除未被 `.gitignore` 忽略的未跟踪文件
 - 选择项目目录时可根据文件自动识别项目类型；也可点击「识别命令」重新识别：
   - 中文名称 / 英文标识为空时，自动用项目目录名填充
   - 端口为空时自动提取并填入：EasySwoole 读取 `dev.php` 的 `MAIN_SERVER.PORT`；Go 项目检测 go-zero（`go.mod` 含 `go-zero`）并读取 `etc/*.yaml` 等配置中的 `Port` 或 `ListenOn`
   - **Go 项目**：识别 `go.mod`，自动填充 `./start.sh`；如 `start.sh` 不存在会自动生成通用启动脚本
   - **EasySwoole 项目**：识别 `easyswoole` 或 `composer.json`，自动选择 `/usr/local/php*/bin/php` 中版本最高的 PHP，并填充 `server start -d` / `server stop`；重启命令默认留空，由 LaterCtl 执行「停止 + 启动」
-  - **PHP-FPM 项目**：识别 `index.php` / `public/index.php` 等 PHP 项目文件，启动 / 停止 / 重启命令留空；更新代码只同步代码，不重启进程
+  - **PHP-FPM 项目**：识别 `index.php` / `public/index.php` 等 PHP 项目文件，启动 / 停止 / 重启命令留空；端口可留空，多个 PHP-FPM 项目也可共用 `80` 等端口；更新代码只同步代码，不重启进程
 - 手动填写目录时也可使用「选择目录」按钮浏览服务器 `/data/wwwroot` 下的目录
 
 GitHub 仓库配置 **Settings → Webhooks → Add webhook**：
