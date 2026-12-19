@@ -350,6 +350,53 @@
             padding: 10px 12px 12px;
             box-shadow: 0 2px 8px rgba(15, 23, 42, .04);
         }
+        .usage-hint {
+            display: flex;
+            align-items: flex-start;
+            gap: 8px;
+            margin: 0 0 10px;
+            padding: 9px 12px;
+            background: #f0f9ff;
+            border: 1px solid #bae6fd;
+            border-radius: 8px;
+            color: #075985;
+            font-size: 12px;
+            line-height: 1.65;
+        }
+        .usage-hint .hint-icon {
+            flex: 0 0 auto;
+            width: 18px;
+            height: 18px;
+            margin-top: 1px;
+            border-radius: 50%;
+            background: #e0f2fe;
+            color: #0284c7;
+            font-size: 12px;
+            font-weight: 700;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .usage-hint .hint-body {
+            flex: 1;
+            min-width: 0;
+        }
+        .usage-hint b {
+            color: #0c4a6e;
+        }
+        .usage-hint a {
+            color: #0369a1;
+            text-decoration: underline;
+        }
+        .usage-hint.collapsed .hint-text {
+            display: none;
+        }
+        .usage-hint .hint-toggle {
+            color: #0369a1;
+        }
+        .usage-hint .hint-toggle:hover {
+            color: #0c4a6e;
+        }
         .force-update-hint {
             display: flex;
             align-items: flex-start;
@@ -433,6 +480,15 @@
         .table-panel .layui-table-cell {
             height: 44px;
             line-height: 44px;
+        }
+        .table-panel .layui-table .layui-table-col-special .layui-table-cell,
+        .table-panel .layui-table .layui-table-cell.layui-table-col-special {
+            padding: 0 8px;
+            text-overflow: clip;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            line-height: normal;
         }
         .project-name {
             font-weight: 600;
@@ -825,6 +881,13 @@
         </div>
 
         <div class="table-panel">
+            <div class="usage-hint" id="usage_hint">
+                <span class="hint-icon">?</span>
+                <div class="hint-body">
+                    <b>使用说明：</b><span class="hint-text">GitLab 进入项目 <b>Settings → Webhooks</b>（例如 <a href="http://git.example.com.cn/go/example_project/-/hooks" target="_blank" rel="noopener">git.example.com.cn/go/example_project/-/hooks</a>），URL 填服务的 Webhook 地址（行尾「更多 → 复制 Webhook 地址」）；Trigger 勾选 <b>Push events</b>；分支填 <b>dev</b>（与列表「Webhook 分支」一致）；自签证书或 HTTP 请关闭 <b>SSL verification</b>；保存后可点 <b>Test → Push events</b> 测试。</span>
+                </div>
+                <button type="button" class="hint-toggle" id="usage_hint_toggle">收起</button>
+            </div>
             <div class="force-update-hint" id="force_update_hint">
                 <span class="hint-icon">!</span>
                 <div class="hint-body">
@@ -851,30 +914,33 @@
             requestedServiceId = '';
         }
 
-        (function initForceUpdateHint() {
-            var hint = document.getElementById('force_update_hint');
-            var toggle = document.getElementById('force_update_hint_toggle');
-            if (!hint || !toggle) {
-                return;
-            }
-            var storageKey = 'laterctl_force_update_hint_collapsed';
-            function apply(collapsed) {
-                hint.classList.toggle('collapsed', collapsed);
-                toggle.textContent = collapsed ? '展开' : '收起';
-                toggle.title = collapsed ? '展开强制更新说明' : '收起强制更新说明';
-            }
-            var collapsed = false;
-            try {
-                collapsed = window.localStorage.getItem(storageKey) === '1';
-            } catch (e) {}
-            apply(collapsed);
-            toggle.addEventListener('click', function () {
-                collapsed = !hint.classList.contains('collapsed');
-                apply(collapsed);
+        (function initCollapsibleHints() {
+            function bindHint(hintId, toggleId, storageKey, label) {
+                var hint = document.getElementById(hintId);
+                var toggle = document.getElementById(toggleId);
+                if (!hint || !toggle) {
+                    return;
+                }
+                function apply(collapsed) {
+                    hint.classList.toggle('collapsed', collapsed);
+                    toggle.textContent = collapsed ? '展开' : '收起';
+                    toggle.title = collapsed ? '展开' + label : '收起' + label;
+                }
+                var collapsed = false;
                 try {
-                    window.localStorage.setItem(storageKey, collapsed ? '1' : '0');
+                    collapsed = window.localStorage.getItem(storageKey) === '1';
                 } catch (e) {}
-            });
+                apply(collapsed);
+                toggle.addEventListener('click', function () {
+                    collapsed = !hint.classList.contains('collapsed');
+                    apply(collapsed);
+                    try {
+                        window.localStorage.setItem(storageKey, collapsed ? '1' : '0');
+                    } catch (e) {}
+                });
+            }
+            bindHint('usage_hint', 'usage_hint_toggle', 'laterctl_usage_hint_collapsed', '使用说明');
+            bindHint('force_update_hint', 'force_update_hint_toggle', 'laterctl_force_update_hint_collapsed', '强制更新说明');
         })();
         var serviceTableId = 'serviceTable';
         var autoRefreshTimer = null;
@@ -1313,7 +1379,7 @@
                 , page: false
                 , text: { none: '暂无服务数据' }
                 , cols: [[
-                    { type: 'checkbox', fixed: 'left', width: 46 }
+                    { type: 'checkbox', fixed: 'left', width: 54 }
                     , { field: 'id', title: 'ID', width: 52, sort: true }
                     , { field: 'title', title: '项目', minWidth: 160, templet: function (d) { return '<div class="project-name">' + escapeHtml(d.title || d.name) + '</div><div class="project-name-sub">' + escapeHtml(d.name) + '</div>'; } }
                     , { field: 'dir', title: '目录', minWidth: 180, templet: function (d) {

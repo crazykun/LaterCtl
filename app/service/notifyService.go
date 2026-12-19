@@ -26,15 +26,16 @@ const (
 	NotifyChannelWeCom    NotifyChannel = "wecom"
 )
 
-const defaultNotifyTemplate = `服务: {{if .ProjectUrl}}[{{.ServiceName}}]({{.ProjectUrl}}){{else}}{{.ServiceName}}{{end}}
-服务管理: {{if .ConsoleUrl}}[链接]({{.ConsoleUrl}}){{else}}无{{end}}
-端口: {{.Port}}
-发版说明: {{if .ReleaseNotes}}{{.ReleaseNotes}}{{else}}无{{end}}
-更新人: {{.CommitAuthor}}
-操作: {{.ActionText}}
-发布状态: {{.StatusText}}
-时间: {{.Time}}{{if .Error}}
-错误: {{.Error}}{{end}}`
+const defaultNotifyTitleTemplate = `{{if .ServiceName}}{{.ServiceName}} 更新{{else}}服务更新{{end}}{{if eq .Status "failed"}}失败{{else}}成功{{end}}`
+
+const defaultNotifyTemplate = `📦 **项目**：{{if .ProjectUrl}}[{{.ServiceName}}]({{.ProjectUrl}}){{else}}{{.ServiceName}}{{end}} · 端口 {{.Port}}
+👤 **操作人**：{{if .CommitAuthor}}{{.CommitAuthor}}{{else}}-{{end}}
+📄 **变更内容**：{{if .ReleaseNotes}}{{.ReleaseNotes}}{{else}}无{{end}}
+⚙️ **操作**：{{.ActionText}}
+{{if eq .Status "failed"}}❌{{else}}✅{{end}} **发布状态**：{{.StatusText}}
+🕒 **时间**：{{.Time}}
+🔗 **服务管理**：{{if .ConsoleUrl}}[打开控制台]({{.ConsoleUrl}}){{else}}无{{end}}{{if .Error}}
+⚠️ **错误信息**：{{.Error}}{{end}}`
 
 // NotifyData 通知模板数据
 type NotifyData struct {
@@ -198,7 +199,7 @@ func (n *NotifyService) Send(ctx context.Context, data NotifyData, cfg *config.N
 		log.Printf("渲染通知消息模板失败: %v", err)
 		return []error{err}
 	}
-	title := notifyTitle(data)
+	title := renderNotifyTitle(cfg.TitleTemplate, data)
 	failed := data.Status == "failed"
 
 	timeout := cfg.Timeout
@@ -473,6 +474,27 @@ func buildTaskURL(data NotifyData, tmpl string) string {
 		return projectURL + "/commit/" + data.CommitSha + "/checks"
 	}
 	return projectURL + "/-/commit/" + data.CommitSha
+}
+
+// renderNotifyTitle 按配置的标题模板渲染通知标题，模板为空或渲染失败时使用默认标题
+func renderNotifyTitle(tmpl string, data NotifyData) string {
+	tmpl = strings.TrimSpace(tmpl)
+	if tmpl == "" {
+		tmpl = defaultNotifyTitleTemplate
+	}
+	t, err := template.New("notify_title").Parse(tmpl)
+	if err != nil {
+		return notifyTitle(data)
+	}
+	var buf bytes.Buffer
+	if err := t.Execute(&buf, data); err != nil {
+		return notifyTitle(data)
+	}
+	title := strings.TrimSpace(buf.String())
+	if title == "" {
+		return notifyTitle(data)
+	}
+	return title
 }
 
 func notifyTitle(data NotifyData) string {

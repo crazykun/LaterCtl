@@ -39,6 +39,7 @@ notify:
 	cfg := NotifyConfig{
 		Enabled:       true,
 		URLs:          []string{"https://open.feishu.cn/open-apis/bot/v2/hook/abc", "https://oapi.dingtalk.com/robot/send?access_token=xyz"},
+		TitleTemplate: "{{.ServiceName}} 发布{{.StatusText}}",
 		Template:      "服务: {{.ServiceName}}\n状态: {{.StatusText}}",
 		CIURLTemplate: "https://github.com/{{.ProjectPath}}/actions",
 		Timeout:       8 * time.Second,
@@ -59,6 +60,7 @@ notify:
 		Notify struct {
 			Enabled       bool     `yaml:"enabled"`
 			URLs          []string `yaml:"urls"`
+			TitleTemplate string   `yaml:"title_template"`
 			Template      string   `yaml:"template"`
 			CIURLTemplate string   `yaml:"ci_url_template"`
 			Timeout       string   `yaml:"timeout"`
@@ -69,6 +71,7 @@ notify:
 	}
 	if !parsed.Notify.Enabled || len(parsed.Notify.URLs) != 2 ||
 		parsed.Notify.URLs[0] != cfg.URLs[0] || parsed.Notify.URLs[1] != cfg.URLs[1] ||
+		parsed.Notify.TitleTemplate != cfg.TitleTemplate ||
 		parsed.Notify.Template != cfg.Template || parsed.Notify.CIURLTemplate != cfg.CIURLTemplate ||
 		parsed.Notify.Timeout != "8s" {
 		t.Fatalf("saved notify config mismatch: %+v", parsed.Notify)
