@@ -334,6 +334,43 @@ service_templates:
 
 ## 🛠️ 开发指南
 
+### 开发与部署流程
+
+1. 在本地仓库修改代码，**不要直接 rsync / scp 覆盖服务器文件**
+2. 本地验证：
+   ```bash
+   go build ./...
+   go vet ./...
+   go test ./...
+   ```
+3. 在功能分支提交并推送：
+   ```bash
+   git add -A
+   git commit -m "feat/fix: ..."
+   git push -u origin <feature-branch>
+   ```
+4. 创建并合并 PR：
+   ```bash
+   gh pr create --base main --head <feature-branch> --title "..." --body "..."
+   gh pr merge <pr-number> --merge
+   ```
+5. 在测试服 dev2 拉取最新代码并重启 LaterCtl：
+   ```bash
+   cd /data/wwwroot/jilikun/LaterCtl
+   git pull --ff-only origin main
+   ./restart.sh
+   ```
+6. 需要时通过接口重启目标服务（例如服务 ID 为 1）：
+   ```bash
+   curl -X POST http://127.0.0.1:10000/api/v1/cmd/restart/1
+   ```
+
+说明：
+
+- 服务器专属配置在未纳入 Git 的 `dev.yml` 中，`git pull` 不会覆盖
+- `restart.sh` 会执行 `go mod tidy`、构建 `later_ctl`、杀旧进程并后台启动
+- 每次部署后确认 `/api/v1/service/all` 状态，必要时重启对应服务
+
 ### 项目结构
 
 ```text
