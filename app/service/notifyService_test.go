@@ -49,26 +49,48 @@ func TestRenderNotifyMessage(t *testing.T) {
 	data := prepareNotifyData(NotifyData{
 		ServiceId:    1,
 		ServiceName:  "my-app",
+		Port:         9507,
 		Branch:       "dev",
 		CommitSha:    "abcdef1234567890",
+		CommitAuthor: "张三",
+		ProjectUrl:   "https://github.com/owner/repo",
+		ConsoleUrl:   "http://10.31.4.1:10000/?service_id=1",
 		ReleaseNotes: "修复登录问题",
 		Action:       "restart",
 		Status:       "success",
 	})
-	data.TaskUrl = "https://github.com/owner/repo/commit/abcdef1234567890/checks"
 
 	msg, err := renderNotifyMessage("", data)
 	if err != nil {
 		t.Fatalf("renderNotifyMessage failed: %v", err)
 	}
 	for _, want := range []string{
-		"任务编号: [abcdef12](https://github.com/owner/repo/commit/abcdef1234567890/checks)",
+		"服务: [my-app](https://github.com/owner/repo)",
+		"服务管理: [链接](http://10.31.4.1:10000/?service_id=1)",
+		"端口: 9507",
 		"发版说明: 修复登录问题",
-		"my-app", "dev", "重启服务", "发布状态: 成功",
+		"更新人: 张三",
+		"操作: 重启服务",
+		"发布状态: 成功",
 	} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("default message missing %q:\n%s", want, msg)
 		}
+	}
+	for _, removed := range []string{"任务编号", "分支:", "(ID:"} {
+		if strings.Contains(msg, removed) {
+			t.Errorf("default message should not contain %q:\n%s", removed, msg)
+		}
+	}
+
+	if title := notifyTitle(data); title != "my-app 更新成功" {
+		t.Fatalf("unexpected success title: %q", title)
+	}
+	failureData := data
+	failureData.Status = "failed"
+	failureData.StatusText = ""
+	if title := notifyTitle(prepareNotifyData(failureData)); title != "my-app 更新失败" {
+		t.Fatalf("unexpected failure title: %q", title)
 	}
 
 	msg, err = renderNotifyMessage("服务={{.ServiceName}} 状态={{.StatusText}}", data)
@@ -118,6 +140,34 @@ func TestBuildTaskURL(t *testing.T) {
 	}
 }
 
+func TestBuildServiceConsoleURL(t *testing.T) {
+	cases := []struct {
+		base      string
+		serviceID int64
+		want      string
+	}{
+		{"http://10.31.4.1:10000/", 1, "http://10.31.4.1:10000/?service_id=1"},
+		{"http://10.31.4.1:10000", 2, "http://10.31.4.1:10000/?service_id=2"},
+		{"https://ops.example.com/laterctl/", 3, "https://ops.example.com/laterctl/?service_id=3"},
+		{"http://10.31.4.1:10000/", 0, "http://10.31.4.1:10000/"},
+		{"", 1, ""},
+		{"not-a-url", 1, ""},
+	}
+	for _, c := range cases {
+		if got := buildServiceConsoleURL(c.base, c.serviceID); got != c.want {
+			t.Errorf("buildServiceConsoleURL(%q, %d) = %q, want %q", c.base, c.serviceID, got, c.want)
+		}
+	}
+
+	normalized, err := normalizeConsoleURL(" http://10.31.4.1:10000/ ")
+	if err != nil || normalized != "http://10.31.4.1:10000" {
+		t.Fatalf("normalizeConsoleURL = %q, err=%v", normalized, err)
+	}
+	if _, err := normalizeConsoleURL("ftp://10.31.4.1:10000"); err == nil {
+		t.Fatal("expected invalid scheme error")
+	}
+}
+
 func TestNotifyServiceSendChannels(t *testing.T) {
 	var feishuCalls, dingtalkCalls, wecomCalls atomic.Int32
 
@@ -136,7 +186,7 @@ func TestNotifyServiceSendChannels(t *testing.T) {
 			t.Errorf("feishu header template = %v", header["template"])
 		}
 		titleObj, _ := header["title"].(map[string]interface{})
-		if !strings.Contains(titleObj["content"].(string), "服务更新成功") {
+		if !strings.Contains(titleObj["content"].(string), "demo-service 更新成功") {
 			t.Errorf("feishu title = %v", titleObj["content"])
 		}
 		elements, _ := card["elements"].([]interface{})

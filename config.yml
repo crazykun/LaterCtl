@@ -64,6 +64,7 @@ notify:
   urls: [] # 机器人地址列表，自动识别飞书/钉钉/企业微信
   template: "" # 消息模板，留空使用默认模板
   ci_url_template: "" # CI地址模板，如 https://github.com/{{.ProjectPath}}/actions
+  console_url: "" # 服务管理访问地址，如 http://10.31.4.1:10000/；留空时使用触发请求的访问地址
   timeout: 5s # 单个通知发送超时时间
 
 # 通用启动脚本模板（添加/编辑服务时可快速应用）
