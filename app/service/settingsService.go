@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"later_ctl/app/common"
 	"later_ctl/app/config"
+	"net/url"
 	"strconv"
 	"strings"
 	"text/template"
@@ -39,6 +40,7 @@ type AppSettings struct {
 	Mode        string `json:"mode"`
 	Version     string `json:"version"`
 	Environment string `json:"environment"`
+	DefaultRepo string `json:"default_repo"`
 }
 
 // ServerSettings 服务器配置
@@ -130,6 +132,7 @@ func (s *SettingsService) Get() *SettingsView {
 			Mode:        cfg.App.Mode,
 			Version:     cfg.App.Version,
 			Environment: cfg.App.Environment,
+			DefaultRepo: cfg.App.DefaultRepo,
 		},
 		Server: ServerSettings{
 			Host:                cfg.Server.Host,
@@ -170,7 +173,13 @@ func (s *SettingsService) SaveBasic(req *SaveBasicSettingsRequest) error {
 		Mode:        strings.TrimSpace(req.App.Mode),
 		Version:     strings.TrimSpace(req.App.Version),
 		Environment: strings.TrimSpace(req.App.Environment),
+		DefaultRepo: strings.TrimSpace(req.App.DefaultRepo),
 	}
+	defaultRepo, err := normalizeDefaultRepoURL(req.App.DefaultRepo)
+	if err != nil {
+		return common.NewBusinessError(common.ErrCodeInvalidParam, err.Error())
+	}
+	app.DefaultRepo = defaultRepo
 	if app.Name == "" {
 		return common.NewBusinessError(common.ErrCodeInvalidParam, "应用名称不能为空")
 	}
@@ -363,6 +372,21 @@ func (s *SettingsService) SaveTemplates(req *SaveTemplatesRequest) error {
 		return nil
 	}
 	return config.UpdateServiceTemplates(templates)
+}
+
+func normalizeDefaultRepoURL(raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return "", fmt.Errorf("默认仓库地址必须是以http://或https://开头的完整地址")
+	}
+	u.Path = strings.TrimRight(u.Path, "/")
+	u.RawQuery = ""
+	u.Fragment = ""
+	return strings.TrimRight(u.String(), "/"), nil
 }
 
 func buildNotifyConfig(req *SaveNotifySettingsRequest) (config.NotifyConfig, error) {
