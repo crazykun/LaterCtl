@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"errors"
 	"later_ctl/app/common"
 	"later_ctl/app/global"
 	"later_ctl/app/model"
@@ -8,6 +9,7 @@ import (
 	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
 type ServiceController struct {
@@ -37,6 +39,38 @@ func (s *ServiceController) ListDirectories(c *gin.Context) {
 	common.Success(c, result)
 }
 
+// DetectProject 识别项目类型和推荐命令
+func (s *ServiceController) DetectProject(c *gin.Context) {
+	result, err := service.DetectProjectDirectory(c.Query("path"))
+	if err != nil {
+		common.Error(c, err.Error())
+		return
+	}
+	common.Success(c, result)
+}
+
+// GenerateStartScript 为 Go 项目生成通用启动脚本
+func (s *ServiceController) GenerateStartScript(c *gin.Context) {
+	var req struct {
+		Path string `json:"path"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		common.Error(c, "参数错误: "+err.Error())
+		return
+	}
+
+	scriptPath, created, err := service.GenerateGoStartScript(req.Path)
+	if err != nil {
+		common.Error(c, err.Error())
+		return
+	}
+	common.Success(c, gin.H{
+		"script_path": scriptPath,
+		"created":     created,
+		"cmd_start":   "./start.sh",
+	})
+}
+
 // Logs 查看服务最近操作日志
 func (s *ServiceController) Logs(c *gin.Context) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
@@ -58,10 +92,36 @@ func (s *ServiceController) Logs(c *gin.Context) {
 	common.Success(c, logs)
 }
 
+// serviceBindingError 将服务参数校验错误转换为可读提示
+func serviceBindingError(err error) error {
+	var validationErrors validator.ValidationErrors
+	if errors.As(err, &validationErrors) {
+		for _, item := range validationErrors {
+			switch item.Field() {
+			case "Name":
+				return common.NewBusinessError(common.ErrCodeInvalidParam, "英文标识不能为空")
+			case "Dir":
+				return common.NewBusinessError(common.ErrCodeInvalidParam, "项目目录不能为空")
+			case "CmdStart":
+				return common.NewBusinessError(common.ErrCodeInvalidParam, "启动命令不能为空")
+			case "Port":
+				switch item.Tag() {
+				case "required":
+					return common.NewBusinessError(common.ErrCodeInvalidParam, "端口不能为空")
+				case "min", "max":
+					return common.NewBusinessError(common.ErrCodeInvalidParam, "端口必须在 1-65535 之间")
+				}
+			}
+		}
+		return common.NewBusinessError(common.ErrCodeInvalidParam, "服务参数校验失败")
+	}
+	return common.NewBusinessError(common.ErrCodeInvalidParam, "参数异常: "+err.Error())
+}
+
 func (s *ServiceController) Add(c *gin.Context) {
 	var serviceModel model.ServiceModel
 	if err := c.ShouldBindJSON(&serviceModel); err != nil {
-		common.Error(c, "参数异常: "+err.Error())
+		common.HandleBusinessError(c, serviceBindingError(err))
 		return
 	}
 
@@ -154,7 +214,7 @@ func (s *ServiceController) DeleteById(c *gin.Context) {
 func (s *ServiceController) Update(c *gin.Context) {
 	var serviceModel model.ServiceModel
 	if err := c.ShouldBindJSON(&serviceModel); err != nil {
-		common.Error(c, "参数异常: "+err.Error())
+		common.HandleBusinessError(c, serviceBindingError(err))
 		return
 	}
 

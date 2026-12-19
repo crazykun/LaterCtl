@@ -384,9 +384,15 @@
                         html = '<div style="padding:24px;color:#999;text-align:center;">没有子目录</div>';
                     } else {
                         $.each(d.dirs, function (_, item) {
+                            var projectBadge = '';
+                            if (item.project_type && item.project_type !== 'unknown') {
+                                projectBadge = '<span style="color:#16b777;">' + escapeHtml(item.project_name) + '</span>';
+                            } else if (item.is_git_repo) {
+                                projectBadge = '<span style="color:#999;">Git 仓库</span>';
+                            }
                             html += '<div class="dir-item" data-path="' + escapeHtml(item.path) + '" style="padding:10px 12px;border-bottom:1px solid #f2f2f2;cursor:pointer;display:flex;justify-content:space-between;">' +
                                 '<span>📁 ' + escapeHtml(item.name) + '</span>' +
-                                (item.is_git_repo ? '<span style="color:#16baaa;">Git 仓库</span>' : '') +
+                                projectBadge +
                                 '</div>';
                         });
                     }
@@ -415,6 +421,82 @@
             }
             $('#' + dirPickerTarget + '_dir').val(dirPickerPath);
             layer.close(dirPickerLayerIndex);
+            detectProjectCommands(dirPickerTarget, dirPickerPath, true);
+        }
+
+        function detectProjectCommands(prefix, path, silent) {
+            if (!path) {
+                return;
+            }
+            $.ajax({
+                url: base_url + 'service/detect',
+                type: 'GET',
+                data: { path: path },
+                dataType: 'json',
+                success: function (r) {
+                    if (!r || r.code !== 0 || !r.data) {
+                        if (!silent) {
+                            layer.msg((r && r.msg) || '识别项目失败');
+                        }
+                        return;
+                    }
+                    var info = r.data;
+                    if (!info.project_type || info.project_type === 'unknown') {
+                        if (!silent) {
+                            layer.msg('未识别到项目类型，可手动填写命令');
+                        }
+                        return;
+                    }
+
+                    if (info.project_type === 'go' && info.need_generate_script) {
+                        generateGoStartScript(prefix, path);
+                        return;
+                    }
+
+                    fillProjectCommands(prefix, info);
+                    if (!silent) {
+                        layer.msg('已识别：' + info.project_name);
+                    }
+                },
+                error: function () {
+                    if (!silent) {
+                        layer.msg('识别项目失败');
+                    }
+                }
+            });
+        }
+
+        function generateGoStartScript(prefix, path) {
+            $.ajax({
+                url: base_url + 'service/script',
+                type: 'POST',
+                data: JSON.stringify({ path: path }),
+                contentType: 'application/json',
+                dataType: 'json',
+                success: function (r) {
+                    if (r && r.code === 0) {
+                        fillProjectCommands(prefix, {
+                            project_type: 'go',
+                            project_name: 'Go 项目',
+                            cmd_start: r.data.cmd_start || './start.sh',
+                            cmd_stop: '',
+                            cmd_restart: ''
+                        });
+                        layer.msg('已生成 Go 启动脚本 start.sh');
+                    } else {
+                        layer.alert((r && r.msg) || '生成启动脚本失败');
+                    }
+                },
+                error: function () {
+                    layer.alert('生成启动脚本失败');
+                }
+            });
+        }
+
+        function fillProjectCommands(prefix, info) {
+            $('#' + prefix + '_cmd_start').val(info.cmd_start || '');
+            $('#' + prefix + '_cmd_stop').val(info.cmd_stop || '');
+            $('#' + prefix + '_cmd_restart').val(info.cmd_restart || '');
         }
 
         layui.use('layer', function () {
@@ -765,6 +847,7 @@
                 '      <input type="text" class="layui-input" id="' + prefix + '_dir" value="' + escapeHtml(data.dir || '/data/wwwroot') + '">\n' +
                 '    </div>\n' +
                 '    <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" onclick="openDirPicker(\'' + prefix + '\')">选择目录</button>\n' +
+                '    <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" onclick="detectProjectCommands(\'' + prefix + '\', document.getElementById(\'' + prefix + '_dir\').value, false)">自动识别</button>\n' +
                 '  </div>' +
                 renderTemplateButtons(prefix) +
                 '<div class="layui-form-item">\n' +
@@ -879,6 +962,10 @@
             var port = parseInt($('#' + prefix + '_port').val(), 10) || 0;
             if (!title || !name || !dir || !cmd_start || !port) {
                 layer.msg('请填写项目名称、目录、启动命令和端口');
+                return null;
+            }
+            if (port < 1 || port > 65535) {
+                layer.msg('端口必须在 1-65535 之间');
                 return null;
             }
             return {
