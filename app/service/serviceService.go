@@ -59,6 +59,9 @@ func (s *ServiceService) CreateService(ctx context.Context, service *model.Servi
 		return err
 	}
 
+	// 自动识别项目命令；Go 项目自动生成 start.sh
+	applyDetectedProjectCommands(service, false)
+
 	// 创建服务
 	if err := s.db.WithContext(ctx).Create(service).Error; err != nil {
 		return common.WrapError(common.ErrCodeDatabaseError, "创建服务失败", err)
@@ -79,6 +82,12 @@ func (s *ServiceService) UpdateService(ctx context.Context, service *model.Servi
 	// 验证服务数据
 	if err := service.Validate(); err != nil {
 		return common.WrapError(common.ErrCodeInvalidParam, "服务数据验证失败", err)
+	}
+	// 更新时仅在三个命令都为空时自动识别，避免覆盖已有配置
+	if strings.TrimSpace(service.CmdStart) == "" &&
+		strings.TrimSpace(service.CmdStop) == "" &&
+		strings.TrimSpace(service.CmdRestart) == "" {
+		applyDetectedProjectCommands(service, false)
 	}
 
 	// 检查服务是否存在
@@ -136,6 +145,36 @@ func generateWebhookToken() (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(buf), nil
+}
+
+// applyDetectedProjectCommands 根据项目目录自动识别启动 / 停止 / 重启命令
+// Go 项目会自动生成通用 start.sh（不覆盖已有脚本）
+func applyDetectedProjectCommands(service *model.ServiceModel, overwrite bool) {
+	detection, err := DetectProjectTemplate(service.Dir)
+	if err != nil || detection.ProjectType == "unknown" {
+		return
+	}
+
+	if overwrite ||
+		strings.TrimSpace(service.CmdStart) == "" {
+		service.CmdStart = detection.CmdStart
+	}
+	if overwrite ||
+		strings.TrimSpace(service.CmdStop) == "" {
+		service.CmdStop = detection.CmdStop
+	}
+	if overwrite ||
+		strings.TrimSpace(service.CmdRestart) == "" {
+		service.CmdRestart = detection.CmdRestart
+	}
+
+	if detection.ProjectType == "go" && detection.NeedGenerateScript {
+		if _, _, err := GenerateGoStartScriptAt(service.Dir); err != nil {
+			// 脚本生成失败不阻塞服务创建，用户仍可手动填写命令
+			return
+		}
+		service.CmdStart = "./start.sh"
+	}
 }
 
 // GetServiceById 根据ID获取服务
