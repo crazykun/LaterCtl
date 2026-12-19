@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS `ctl_service` (
   `health_check_url` varchar(500) DEFAULT '' COMMENT '健康检查URL',
   `auto_restart` tinyint(1) DEFAULT 0 COMMENT '是否自动重启',
   `notify_enabled` tinyint(1) NOT NULL DEFAULT 1 COMMENT '是否发送更新通知',
+  `status` tinyint(1) NOT NULL DEFAULT 1 COMMENT '记录状态: 1正常 0已删除',
   `max_restart_count` int(11) DEFAULT 3 COMMENT '最大重启次数',
   `restart_interval` int(11) DEFAULT 30 COMMENT '重启间隔(秒)',
   `remark` varchar(500) NOT NULL DEFAULT '' COMMENT '备注',

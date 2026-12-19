@@ -66,6 +66,7 @@ func (s *ServiceService) CreateService(ctx context.Context, service *model.Servi
 		enabled := true
 		service.NotifyEnabled = &enabled
 	}
+	service.Status = model.RecordStatusActive
 
 	// 创建服务
 	if err := s.db.WithContext(ctx).Create(service).Error; err != nil {
@@ -96,9 +97,9 @@ func (s *ServiceService) UpdateService(ctx context.Context, service *model.Servi
 		return common.WrapError(common.ErrCodeInvalidParam, "服务数据验证失败", err)
 	}
 
-	// 检查服务是否存在
+	// 检查服务是否存在（仅查询未删除服务）
 	var existing model.ServiceModel
-	if err := s.db.WithContext(ctx).First(&existing, service.Id).Error; err != nil {
+	if err := s.db.WithContext(ctx).Where("status = ?", model.RecordStatusActive).First(&existing, service.Id).Error; err != nil {
 		if err == gorm.ErrRecordNotFound {
 			return common.ErrServiceNotFound
 		}
@@ -207,7 +208,7 @@ func (s *ServiceService) GetServiceById(ctx context.Context, id int64) (*model.S
 	defer s.mutex.RUnlock()
 
 	var service model.ServiceModel
-	if err := s.db.WithContext(ctx).First(&service, id).Error; err != nil {
+	if err := s.db.WithContext(ctx).Where("id = ? AND status = ?", id, model.RecordStatusActive).First(&service).Error; err != nil {
 		if err == gorm.ErrRecordNotFound {
 			return nil, common.ErrServiceNotFound
 		}
@@ -223,7 +224,7 @@ func (s *ServiceService) GetServiceByName(ctx context.Context, name string) (*mo
 	defer s.mutex.RUnlock()
 
 	var service model.ServiceModel
-	if err := s.db.WithContext(ctx).Where("name = ?", name).First(&service).Error; err != nil {
+	if err := s.db.WithContext(ctx).Where("name = ? AND status = ?", name, model.RecordStatusActive).First(&service).Error; err != nil {
 		if err == gorm.ErrRecordNotFound {
 			return nil, common.ErrServiceNotFound
 		}
@@ -233,14 +234,14 @@ func (s *ServiceService) GetServiceByName(ctx context.Context, name string) (*mo
 	return &service, nil
 }
 
-// DeleteService 删除服务
+// DeleteService 软删除服务（保留数据，将 status 置为 0）
 func (s *ServiceService) DeleteService(ctx context.Context, id int64) error {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 
 	// 在同一把锁内直接查询，避免再次调用 GetServiceById 触发读写锁重入死锁
 	var service model.ServiceModel
-	if err := s.db.WithContext(ctx).First(&service, id).Error; err != nil {
+	if err := s.db.WithContext(ctx).Where("id = ? AND status = ?", id, model.RecordStatusActive).First(&service).Error; err != nil {
 		if err == gorm.ErrRecordNotFound {
 			return common.ErrServiceNotFound
 		}
@@ -255,8 +256,10 @@ func (s *ServiceService) DeleteService(ctx context.Context, id int64) error {
 		}
 	}
 
-	// 删除服务
-	if err := s.db.WithContext(ctx).Delete(&model.ServiceModel{}, id).Error; err != nil {
+	// 软删除：仅更新状态，不物理删除记录
+	if err := s.db.WithContext(ctx).Model(&model.ServiceModel{}).
+		Where("id = ?", id).
+		Update("status", model.RecordStatusDeleted).Error; err != nil {
 		return common.WrapError(common.ErrCodeDatabaseError, "删除服务失败", err)
 	}
 
@@ -276,7 +279,7 @@ func (s *ServiceService) ListServices(ctx context.Context, req *model.ServiceLis
 		req.PageSize = 20
 	}
 
-	query := s.db.WithContext(ctx).Model(&model.ServiceModel{})
+	query := s.db.WithContext(ctx).Model(&model.ServiceModel{}).Where("status = ?", model.RecordStatusActive)
 
 	// 按名称过滤
 	if req.Name != "" {
@@ -329,7 +332,7 @@ func (s *ServiceService) GetAllServicesWithStatus(ctx context.Context) ([]model.
 	defer s.mutex.RUnlock()
 
 	var services []model.ServiceModel
-	if err := s.db.WithContext(ctx).Find(&services).Error; err != nil {
+	if err := s.db.WithContext(ctx).Where("status = ?", model.RecordStatusActive).Find(&services).Error; err != nil {
 		return nil, common.WrapError(common.ErrCodeDatabaseError, "查询服务列表失败", err)
 	}
 
@@ -367,7 +370,7 @@ func (s *ServiceService) checkPortAvailable(service *model.ServiceModel, exclude
 		return nil
 	}
 	var existing []model.ServiceModel
-	query := s.db.Where("port = ?", service.Port)
+	query := s.db.Where("port = ? AND status = ?", service.Port, model.RecordStatusActive)
 	if excludeId > 0 {
 		query = query.Where("id != ?", excludeId)
 	}
@@ -388,7 +391,7 @@ func (s *ServiceService) checkPortAvailable(service *model.ServiceModel, exclude
 // checkNameAvailable 检查服务名是否可用
 func (s *ServiceService) checkNameAvailable(name string, excludeId int64) error {
 	var existing model.ServiceModel
-	query := s.db.Where("name = ?", name)
+	query := s.db.Where("name = ? AND status = ?", name, model.RecordStatusActive)
 	if excludeId > 0 {
 		query = query.Where("id != ?", excludeId)
 	}
@@ -435,7 +438,7 @@ func (s *ServiceService) HealthCheck(ctx context.Context) map[string]interface{}
 	var running int64
 
 	// 获取服务总数
-	s.db.WithContext(ctx).Model(&model.ServiceModel{}).Count(&total)
+	s.db.WithContext(ctx).Model(&model.ServiceModel{}).Where("status = ?", model.RecordStatusActive).Count(&total)
 
 	// 获取运行中的服务数量
 	services, err := s.GetAllServicesWithStatus(ctx)
