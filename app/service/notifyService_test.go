@@ -65,7 +65,8 @@ func TestRenderNotifyMessage(t *testing.T) {
 		t.Fatalf("renderNotifyMessage failed: %v", err)
 	}
 	for _, want := range []string{
-		"📦 **项目**：[my-app](https://github.com/owner/repo) · 端口 9507",
+		"📦 **项目**：[my-app](https://github.com/owner/repo)",
+		"🔌 **端口**：9507",
 		"👤 **操作人**：张三",
 		"📄 **变更内容**：修复登录问题",
 		"⚙️ **操作**：重启服务",
