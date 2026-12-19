@@ -90,6 +90,7 @@ type MonitorConfig struct {
 type NotifyConfig struct {
 	Enabled       bool          `mapstructure:"enabled"`
 	URLs          []string      `mapstructure:"urls"`
+	TitleTemplate string        `mapstructure:"title_template"`
 	Template      string        `mapstructure:"template"`
 	CIURLTemplate string        `mapstructure:"ci_url_template"`
 	ConsoleURL    string        `mapstructure:"console_url"`
@@ -292,6 +293,7 @@ func setDefaults() {
 	// 消息通知默认配置
 	viper.SetDefault("notify.enabled", false)
 	viper.SetDefault("notify.urls", []string{})
+	viper.SetDefault("notify.title_template", "")
 	viper.SetDefault("notify.template", "")
 	viper.SetDefault("notify.ci_url_template", "")
 	viper.SetDefault("notify.console_url", "")
@@ -424,6 +426,7 @@ security:
 notify:
   enabled: false
   urls: []
+  title_template: ""
   template: ""
   ci_url_template: ""
   console_url: ""

@@ -11,6 +11,7 @@ import (
 	"later_ctl/app/common"
 	"later_ctl/app/model"
 	"later_ctl/pkg/utils"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -299,7 +300,7 @@ func (w *WebhookService) processPushEventWithOptions(ctx context.Context, servic
 	pullOutput = strings.TrimSpace(pullOutput)
 	result.Output = pullOutput
 	result.Updated = true
-	result.ReleaseNotes = w.recentCommitMessages(ctx, service.Dir, 2)
+	result.ReleaseNotes = w.releaseNotes(ctx, service.Dir)
 	result.CommitAuthor = w.lastCommitAuthor(ctx, service.Dir)
 
 	hasRestartCommand := strings.TrimSpace(service.CmdStart) != "" || strings.TrimSpace(service.CmdRestart) != ""
@@ -442,23 +443,84 @@ func (w *WebhookService) currentBranch(ctx context.Context, dir string) (string,
 	return branch, nil
 }
 
-// recentCommitMessages 获取最近几条提交说明，用于发版说明（merge 提交时可看到实际改动提交）
-func (w *WebhookService) recentCommitMessages(ctx context.Context, dir string, limit int) string {
-	if limit <= 0 {
-		limit = 2
+var mergeBranchPatterns = []*regexp.Regexp{
+	regexp.MustCompile(`(?i)^merge (?:remote-tracking )?branch ['"]([^'"]+)['"]`),
+	regexp.MustCompile(`(?i)^merge pull request #\d+ from [^/\s]+/(.+)$`),
+}
+
+func extractMergeBranch(subject string) string {
+	subject = strings.TrimSpace(subject)
+	for _, pattern := range mergeBranchPatterns {
+		matches := pattern.FindStringSubmatch(subject)
+		if len(matches) < 2 {
+			continue
+		}
+		branch := strings.TrimSpace(matches[1])
+		branch = strings.TrimPrefix(branch, "origin/")
+		return branch
 	}
-	output, err := w.runGit(ctx, dir, defaultBranchTimeout, "log", "-n", strconv.Itoa(limit), "--pretty=format:%s")
-	if err != nil {
-		return ""
+	return ""
+}
+
+func parseGitSubjects(output string, limit int) []string {
+	if limit <= 0 {
+		limit = 1
 	}
 	lines := strings.Split(strings.ReplaceAll(output, "\r\n", "\n"), "\n")
 	messages := make([]string, 0, limit)
 	for _, line := range lines {
 		if line = strings.TrimSpace(line); line != "" {
 			messages = append(messages, line)
+			if len(messages) >= limit {
+				break
+			}
 		}
 	}
-	return strings.Join(messages, "；")
+	return messages
+}
+
+// releaseNotes 生成发版说明：普通提交取提交说明，merge 提交提取合入分支及实际变更提交
+func (w *WebhookService) releaseNotes(ctx context.Context, dir string) string {
+	output, err := w.runGit(ctx, dir, defaultBranchTimeout, "log", "-1", "--pretty=format:%s%x00%P")
+	if err != nil {
+		return ""
+	}
+	output = strings.TrimSpace(output)
+	if output == "" {
+		return ""
+	}
+	parts := strings.SplitN(output, "\x00", 2)
+	subject := strings.TrimSpace(parts[0])
+	if subject == "" {
+		return ""
+	}
+	var parents []string
+	if len(parts) == 2 {
+		parents = strings.Fields(parts[1])
+	}
+	if len(parents) < 2 {
+		return subject
+	}
+
+	branch := extractMergeBranch(subject)
+	var messages []string
+	rangeSpec := parents[0] + ".." + parents[1]
+	if logOutput, logErr := w.runGit(ctx, dir, defaultBranchTimeout, "log", "--no-merges", "-n", "2", "--pretty=format:%s", rangeSpec); logErr == nil {
+		messages = parseGitSubjects(logOutput, 2)
+	}
+	if len(messages) == 0 {
+		if logOutput, logErr := w.runGit(ctx, dir, defaultBranchTimeout, "log", "-1", "--pretty=format:%s", parents[1]); logErr == nil {
+			messages = parseGitSubjects(logOutput, 1)
+		}
+	}
+	if len(messages) == 0 {
+		return subject
+	}
+	change := strings.Join(messages, "；")
+	if branch != "" {
+		return fmt.Sprintf("%s（%s）", change, branch)
+	}
+	return change
 }
 
 // lastCommitAuthor 获取最新提交的提交人
