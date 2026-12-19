@@ -17,12 +17,12 @@ type LogService struct {
 	logChannel  chan model.ServiceLog
 	stopChannel chan struct{}
 	wg          sync.WaitGroup
-	
+
 	// 性能优化配置
 	batchSize     int
 	flushInterval time.Duration
 	channelSize   int
-	
+
 	// 统计信息
 	stats struct {
 		sync.RWMutex
@@ -40,9 +40,9 @@ func NewLogService(db *gorm.DB) *LogService {
 		channelSize:   1000,
 		stopChannel:   make(chan struct{}),
 	}
-	
+
 	service.logChannel = make(chan model.ServiceLog, service.channelSize)
-	
+
 	// 启动日志处理协程
 	service.startLogProcessor()
 	return service
@@ -53,30 +53,30 @@ func (l *LogService) startLogProcessor() {
 	l.wg.Add(1)
 	go func() {
 		defer l.wg.Done()
-		
+
 		// 批量处理日志
 		batch := make([]model.ServiceLog, 0, 100)
 		ticker := time.NewTicker(5 * time.Second) // 每5秒批量写入一次
 		defer ticker.Stop()
-		
+
 		for {
 			select {
 			case logEntry := <-l.logChannel:
 				batch = append(batch, logEntry)
-				
+
 				// 批量大小达到阈值时立即写入
 				if len(batch) >= 50 {
 					l.flushLogs(batch)
 					batch = batch[:0] // 清空切片
 				}
-				
+
 			case <-ticker.C:
 				// 定时写入
 				if len(batch) > 0 {
 					l.flushLogs(batch)
 					batch = batch[:0]
 				}
-				
+
 			case <-l.stopChannel:
 				// 停止前写入剩余日志
 				if len(batch) > 0 {
@@ -93,10 +93,10 @@ func (l *LogService) flushLogs(logs []model.ServiceLog) {
 	if len(logs) == 0 {
 		return
 	}
-	
+
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	
+
 	if err := l.db.WithContext(ctx).CreateInBatches(logs, l.batchSize).Error; err != nil {
 		log.Printf("批量写入日志失败: %v", err)
 		l.stats.Lock()
@@ -116,11 +116,11 @@ func (l *LogService) LogOperation(ctx context.Context, serviceId int64, operatio
 		ServiceId: serviceId,
 		Operation: operation,
 		Status:    status,
-		Output:    truncateString(output, 10000), // 限制输出长度
+		Output:    truncateString(output, 10000),  // 限制输出长度
 		Error:     truncateString(errorMsg, 5000), // 限制错误信息长度
 		Duration:  duration.Milliseconds(),
 	}
-	
+
 	// 非阻塞写入通道
 	select {
 	case l.logChannel <- logEntry:
@@ -172,7 +172,7 @@ func (l *LogService) GetServiceLogs(ctx context.Context, serviceId int64, limit 
 
 	var logs []model.ServiceLog
 	query := l.db.WithContext(ctx).Where("service_id = ?", serviceId).Order("created_at DESC")
-	
+
 	if limit > 0 {
 		query = query.Limit(limit)
 	}
@@ -186,24 +186,48 @@ func (l *LogService) GetServiceLogs(ctx context.Context, serviceId int64, limit 
 
 // GetAllLogs 获取所有服务操作日志
 func (l *LogService) GetAllLogs(ctx context.Context, page, pageSize int) (*model.LogListResponse, error) {
+	return l.ListLogs(ctx, &model.LogListRequest{Page: page, PageSize: pageSize})
+}
+
+// ListLogs 按条件分页查询操作日志
+func (l *LogService) ListLogs(ctx context.Context, req *model.LogListRequest) (*model.LogListResponse, error) {
 	l.mutex.RLock()
 	defer l.mutex.RUnlock()
 
+	if req == nil {
+		req = &model.LogListRequest{}
+	}
+	page := req.Page
+	pageSize := req.PageSize
 	if page <= 0 {
 		page = 1
 	}
 	if pageSize <= 0 {
 		pageSize = 20
 	}
+	if pageSize > 100 {
+		pageSize = 100
+	}
+
+	query := l.db.WithContext(ctx).Model(&model.ServiceLog{})
+	if req.ServiceId != nil && *req.ServiceId > 0 {
+		query = query.Where("service_id = ?", *req.ServiceId)
+	}
+	if req.Operation != "" {
+		query = query.Where("operation = ?", req.Operation)
+	}
+	if req.Status != "" {
+		query = query.Where("status = ?", req.Status)
+	}
 
 	var total int64
-	if err := l.db.WithContext(ctx).Model(&model.ServiceLog{}).Count(&total).Error; err != nil {
+	if err := query.Count(&total).Error; err != nil {
 		return nil, common.WrapError(common.ErrCodeDatabaseError, "查询日志总数失败", err)
 	}
 
 	var logs []model.ServiceLog
 	offset := (page - 1) * pageSize
-	if err := l.db.WithContext(ctx).Order("created_at DESC").Offset(offset).Limit(pageSize).Find(&logs).Error; err != nil {
+	if err := query.Order("created_at DESC, id DESC").Offset(offset).Limit(pageSize).Find(&logs).Error; err != nil {
 		return nil, common.WrapError(common.ErrCodeDatabaseError, "查询操作日志失败", err)
 	}
 
@@ -225,7 +249,7 @@ func (l *LogService) CleanOldLogs(ctx context.Context, days int) error {
 	}
 
 	cutoffTime := time.Now().AddDate(0, 0, -days)
-	
+
 	result := l.db.WithContext(ctx).Where("created_at < ?", cutoffTime).Delete(&model.ServiceLog{})
 	if result.Error != nil {
 		return common.WrapError(common.ErrCodeDatabaseError, "清理旧日志失败", result.Error)
@@ -281,7 +305,7 @@ func (l *LogService) Close() {
 func (l *LogService) GetServiceStats() map[string]interface{} {
 	l.stats.RLock()
 	defer l.stats.RUnlock()
-	
+
 	return map[string]interface{}{
 		"total_logs":     l.stats.totalLogs,
 		"failed_writes":  l.stats.failedWrites,

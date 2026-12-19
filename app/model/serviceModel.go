@@ -12,7 +12,7 @@ type ServiceModel struct {
 	Name            string    `json:"name" gorm:"type:varchar(100);not null;uniqueIndex" binding:"required"`
 	Title           string    `json:"title" gorm:"type:varchar(200)"`
 	Dir             string    `json:"dir" gorm:"type:varchar(500)" binding:"required"`
-	CmdStart        string    `json:"cmd_start" gorm:"type:text;not null" binding:"required"`
+	CmdStart        string    `json:"cmd_start" gorm:"type:text;not null"`
 	CmdStop         string    `json:"cmd_stop" gorm:"type:text"`
 	CmdRestart      string    `json:"cmd_restart" gorm:"type:text"`
 	Port            int64     `json:"port" gorm:"not null;uniqueIndex" binding:"required,min=1,max=65535"`
@@ -46,9 +46,6 @@ func (s *ServiceModel) Validate() error {
 	}
 	if s.Dir == "" {
 		return fmt.Errorf("工作目录不能为空")
-	}
-	if s.CmdStart == "" {
-		return fmt.Errorf("启动命令不能为空")
 	}
 	if s.Port <= 0 || s.Port > 65535 {
 		return fmt.Errorf("端口号必须在1-65535之间")
