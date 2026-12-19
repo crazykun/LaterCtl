@@ -65,13 +65,12 @@ func TestRenderNotifyMessage(t *testing.T) {
 		t.Fatalf("renderNotifyMessage failed: %v", err)
 	}
 	for _, want := range []string{
-		"服务: [my-app](https://github.com/owner/repo)",
-		"服务管理: [链接](http://192.0.2.10:10000/?service_id=1)",
-		"端口: 9507",
-		"发版说明: 修复登录问题",
-		"更新人: 张三",
-		"操作: 重启服务",
-		"发布状态: 成功",
+		"📦 **项目**：[my-app](https://github.com/owner/repo) · 端口 9507",
+		"👤 **操作人**：张三",
+		"📄 **变更内容**：修复登录问题",
+		"⚙️ **操作**：重启服务",
+		"✅ **发布状态**：成功",
+		"🔗 **服务管理**：[打开控制台](http://192.0.2.10:10000/?service_id=1)",
 	} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("default message missing %q:\n%s", want, msg)
@@ -89,8 +88,18 @@ func TestRenderNotifyMessage(t *testing.T) {
 	failureData := data
 	failureData.Status = "failed"
 	failureData.StatusText = ""
-	if title := notifyTitle(prepareNotifyData(failureData)); title != "my-app 更新失败" {
+	preparedFailure := prepareNotifyData(failureData)
+	if title := notifyTitle(preparedFailure); title != "my-app 更新失败" {
 		t.Fatalf("unexpected failure title: %q", title)
+	}
+	if title := renderNotifyTitle("", data); title != "my-app 更新成功" {
+		t.Fatalf("default title template got %q", title)
+	}
+	if title := renderNotifyTitle("", preparedFailure); title != "my-app 更新失败" {
+		t.Fatalf("default failure title template got %q", title)
+	}
+	if title := renderNotifyTitle("🚀 {{.ServiceName}} {{.StatusText}}", data); title != "🚀 my-app 成功" {
+		t.Fatalf("custom title template got %q", title)
 	}
 
 	msg, err = renderNotifyMessage("服务={{.ServiceName}} 状态={{.StatusText}}", data)
@@ -193,7 +202,7 @@ func TestNotifyServiceSendChannels(t *testing.T) {
 		first, _ := elements[0].(map[string]interface{})
 		textObj, _ := first["text"].(map[string]interface{})
 		text, _ := textObj["content"].(string)
-		if !strings.Contains(text, "demo-service") || !strings.Contains(text, "发版说明") {
+		if !strings.Contains(text, "demo-service") || !strings.Contains(text, "变更内容") {
 			t.Errorf("feishu message missing content: %q", text)
 		}
 		w.Header().Set("Content-Type", "application/json")
