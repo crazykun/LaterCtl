@@ -5,6 +5,7 @@
 ## ✨ 功能特性
 
 - **服务管理**：添加、更新、删除、查询服务，支持启动、停止、重启、强制重启、强杀、更新代码；可按服务配置「更新代码后自动重启」
+- **项目自动识别**：添加 / 编辑服务时可根据目录识别 Go、EasySwoole 项目，自动填充启动 / 停止 / 重启命令；Go 项目可自动生成 `start.sh`
 - **批量操作**：批量启动 / 停止 / 重启 / 强杀 / 更新代码多个服务；界面支持搜索、状态筛选、勾选批量操作和操作日志查看
 - **端口状态检测**：通过端口监听判断运行状态，展示 PID 与进程名
 - **首次初始化**：数据库不可用或数据表不存在时自动进入初始化页面，自动建库建表并写回配置，无需重启切换
@@ -117,6 +118,9 @@ Webhook 配置已从全局配置迁移到每个服务项目：
   - **通知 Webhook**：每行一个机器人地址，配置后该项目更新成功 / 失败会发送到这些地址（优先于系统默认机器人）
   - **更新代码后自动重启**：开启时更新后自动重启 / 启动服务；关闭时仅拉取代码，不重启
 - 服务列表可直接点击「更新」手动拉取最新代码；是否自动重启同样由服务的「更新代码后自动重启」配置决定
+- 选择项目目录时可根据文件自动识别项目类型；也可点击「识别命令」重新识别：
+  - **Go 项目**：识别 `go.mod`，自动填充 `./start.sh`；如 `start.sh` 不存在会自动生成通用启动脚本
+  - **EasySwoole 项目**：识别 `easyswoole` 或 `composer.json`，自动选择 `/usr/local/php*/bin/php` 中版本最高的 PHP，并填充 `server start -d` / `server stop` / `server restart`
 - 手动填写目录时也可使用「选择目录」按钮浏览服务器 `/data/wwwroot` 下的目录
 
 GitHub 仓库配置 **Settings → Webhooks → Add webhook**：
@@ -271,6 +275,8 @@ curl http://localhost:10000/api/v1/service/logs/1?limit=30
 - `POST /api/v1/settings/notify/test`：发送测试通知
 - `POST /api/v1/settings/templates`：保存启动脚本模板
 - `GET /api/v1/service/dirs?path=/data/wwwroot`：列出服务器目录用于选择项目目录
+- `GET /api/v1/service/detect?path=/data/wwwroot/app`：识别项目类型和推荐命令
+- `POST /api/v1/service/script`：为 Go 项目生成通用 `start.sh`
 - `POST /api/v1/webhook/service/:id/:token`：接收项目 Webhook（兼容 GitLab / GitHub push 事件）
 - `GET /api/v1/init/status`：获取初始化配置（仅初始化模式可用）
 - `POST /api/v1/init/test`：测试数据库连接（仅初始化模式可用）
