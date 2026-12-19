@@ -120,7 +120,7 @@ Webhook 配置已从全局配置迁移到每个服务项目：
 - 服务列表可直接点击「更新」手动拉取最新代码；是否自动重启同样由服务的「更新代码后自动重启」配置决定
 - 选择项目目录时可根据文件自动识别项目类型；也可点击「识别命令」重新识别：
   - **Go 项目**：识别 `go.mod`，自动填充 `./start.sh`；如 `start.sh` 不存在会自动生成通用启动脚本
-  - **EasySwoole 项目**：识别 `easyswoole` 或 `composer.json`，自动选择 `/usr/local/php*/bin/php` 中版本最高的 PHP，并填充 `server start -d` / `server stop` / `server restart`
+  - **EasySwoole 项目**：识别 `easyswoole` 或 `composer.json`，自动选择 `/usr/local/php*/bin/php` 中版本最高的 PHP，并填充 `server start -d` / `server stop`；重启命令默认留空，由 LaterCtl 执行「停止 + 启动」
 - 手动填写目录时也可使用「选择目录」按钮浏览服务器 `/data/wwwroot` 下的目录
 
 GitHub 仓库配置 **Settings → Webhooks → Add webhook**：
