@@ -350,6 +350,9 @@ func (w *WebhookService) notifyUpdate(ctx context.Context, result *model.Webhook
 	if w.notifyService == nil || result == nil {
 		return
 	}
+	if service != nil && !service.NotificationsEnabled() {
+		return
+	}
 
 	port := int64(0)
 	if service != nil {
