@@ -5,7 +5,7 @@
 ## ✨ 功能特性
 
 - **服务管理**：添加、更新、删除、查询服务，支持启动、停止、重启、强制重启、强杀、更新代码；可按服务配置「更新代码后自动重启」
-- **批量操作**：批量启动 / 停止 / 重启 / 强杀多个服务
+- **批量操作**：批量启动 / 停止 / 重启 / 强杀 / 更新代码多个服务；界面支持搜索、状态筛选、勾选批量操作和操作日志查看
 - **端口状态检测**：通过端口监听判断运行状态，展示 PID 与进程名
 - **首次初始化**：数据库不可用或数据表不存在时自动进入初始化页面，自动建库建表并写回配置，无需重启切换
 - **GitLab Webhook 自动部署**：校验 Token 与分支，自动 `git pull --ff-only` 并重启 / 启动服务，支持重复提交去重
@@ -249,13 +249,16 @@ curl -X POST http://localhost:10000/api/v1/cmd/restart/1
 # 更新代码；是否自动重启由服务的「更新代码后自动重启」配置决定
 curl -X POST http://localhost:10000/api/v1/cmd/update/1
 
-# 批量操作
+# 批量操作（operation 支持 start / stop / restart / force_restart / kill / update）
 curl -X POST http://localhost:10000/api/v1/batch/operation \
   -H "Content-Type: application/json" \
   -d '{"service_ids":[1,2],"operation":"restart"}'
 
 curl -X POST http://localhost:10000/api/v1/batch/start-all
 curl -X POST http://localhost:10000/api/v1/batch/stop-all
+
+# 查看服务最近操作日志
+curl http://localhost:10000/api/v1/service/logs/1?limit=30
 ```
 
 #### 系统配置 / 初始化 / Webhook

@@ -379,6 +379,8 @@ func (c *CommandService) BatchOperation(ctx context.Context, serviceIds []int64,
 				output, err = c.RestartService(opCtx, id)
 			case "kill":
 				output, err = c.KillService(opCtx, id)
+			case "update":
+				output, err = c.UpdateCode(opCtx, id)
 			default:
 				err = fmt.Errorf("不支持的操作: %s", operation)
 			}
