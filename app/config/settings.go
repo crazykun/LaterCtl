@@ -40,6 +40,7 @@ func UpdateNotifyConfig(cfg NotifyConfig) error {
 		}
 		setScalarChildWithStyle(notifyNode, "template", cfg.Template, "!!str", templateStyle)
 		setScalarChild(notifyNode, "ci_url_template", cfg.CIURLTemplate, "!!str")
+		setScalarChild(notifyNode, "console_url", cfg.ConsoleURL, "!!str")
 		setScalarChild(notifyNode, "timeout", cfg.Timeout.String(), "!!str")
 		return nil
 	})

@@ -68,6 +68,7 @@ type WebhookResult struct {
 	Ref           string `json:"ref,omitempty"`
 	Branch        string `json:"branch,omitempty"`
 	CommitSha     string `json:"commit_sha,omitempty"`
+	CommitAuthor  string `json:"commit_author,omitempty"`
 	ProjectPath   string `json:"project_path,omitempty"`
 	ProjectUrl    string `json:"project_url,omitempty"`
 	ReleaseNotes  string `json:"release_notes,omitempty"`

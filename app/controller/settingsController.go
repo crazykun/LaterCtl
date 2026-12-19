@@ -82,7 +82,8 @@ func (s *SettingsController) TestNotify(c *gin.Context) {
 		common.Error(c, "参数错误: "+err.Error())
 		return
 	}
-	if err := s.settingsService.TestNotify(c.Request.Context(), &req); err != nil {
+	if err := s.settingsService.TestNotify(
+		service.WithConsoleBaseURL(c.Request.Context(), requestBaseURL(c)), &req); err != nil {
 		common.HandleBusinessError(c, err)
 		return
 	}

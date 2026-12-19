@@ -10,6 +10,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"text/template"
@@ -25,10 +26,11 @@ const (
 	NotifyChannelWeCom    NotifyChannel = "wecom"
 )
 
-const defaultNotifyTemplate = `任务编号: {{if .TaskUrl}}[{{.TaskId}}]({{.TaskUrl}}){{else}}{{.TaskId}}{{end}}
+const defaultNotifyTemplate = `服务: {{if .ProjectUrl}}[{{.ServiceName}}]({{.ProjectUrl}}){{else}}{{.ServiceName}}{{end}}
+服务管理: {{if .ConsoleUrl}}[链接]({{.ConsoleUrl}}){{else}}无{{end}}
+端口: {{.Port}}
 发版说明: {{if .ReleaseNotes}}{{.ReleaseNotes}}{{else}}无{{end}}
-服务: {{.ServiceName}} (ID: {{.ServiceId}})
-分支: {{.Branch}}
+更新人: {{.CommitAuthor}}
 操作: {{.ActionText}}
 发布状态: {{.StatusText}}
 时间: {{.Time}}{{if .Error}}
@@ -38,14 +40,17 @@ const defaultNotifyTemplate = `任务编号: {{if .TaskUrl}}[{{.TaskId}}]({{.Tas
 type NotifyData struct {
 	ServiceId     int64
 	ServiceName   string
+	Port          int64
 	Ref           string
 	Branch        string
 	CommitSha     string
 	CommitShort   string
+	CommitAuthor  string
 	TaskId        string
 	TaskUrl       string
 	ProjectPath   string
 	ProjectUrl    string
+	ConsoleUrl    string
 	ReleaseNotes  string
 	Action        string
 	ActionText    string
@@ -61,6 +66,72 @@ type NotifyData struct {
 // NotifyService 发送机器人通知
 type NotifyService struct {
 	client *http.Client
+}
+
+type consoleBaseURLContextKey struct{}
+
+// WithConsoleBaseURL 将当前 HTTP 请求的访问地址写入上下文，用于生成通知中的服务管理链接
+func WithConsoleBaseURL(ctx context.Context, baseURL string) context.Context {
+	baseURL = strings.TrimSpace(baseURL)
+	if ctx == nil || baseURL == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, consoleBaseURLContextKey{}, baseURL)
+}
+
+func consoleBaseURLFromContext(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	baseURL, _ := ctx.Value(consoleBaseURLContextKey{}).(string)
+	return strings.TrimSpace(baseURL)
+}
+
+// resolveConsoleBaseURL 优先使用通知配置中的服务管理地址，否则使用触发请求的访问地址
+func resolveConsoleBaseURL(ctx context.Context) string {
+	if config.GlobalConfig != nil {
+		if baseURL := strings.TrimSpace(config.GlobalConfig.Notify.ConsoleURL); baseURL != "" {
+			return baseURL
+		}
+	}
+	return consoleBaseURLFromContext(ctx)
+}
+
+func normalizeConsoleURL(raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return "", fmt.Errorf("服务管理地址必须是以http://或https://开头的完整地址")
+	}
+	u.Path = strings.TrimRight(u.Path, "/")
+	u.RawQuery = ""
+	u.Fragment = ""
+	return strings.TrimRight(u.String(), "/"), nil
+}
+
+// buildServiceConsoleURL 生成服务管理页面链接，携带 service_id 以便定位到当前服务
+func buildServiceConsoleURL(base string, serviceID int64) string {
+	base = strings.TrimSpace(base)
+	if base == "" {
+		return ""
+	}
+	u, err := url.Parse(base)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return ""
+	}
+	u.Path = strings.TrimRight(u.Path, "/") + "/"
+	if serviceID > 0 {
+		q := u.Query()
+		q.Set("service_id", strconv.FormatInt(serviceID, 10))
+		u.RawQuery = q.Encode()
+	} else {
+		u.RawQuery = ""
+	}
+	u.Fragment = ""
+	return u.String()
 }
 
 func NewNotifyService() *NotifyService {
@@ -405,14 +476,14 @@ func buildTaskURL(data NotifyData, tmpl string) string {
 }
 
 func notifyTitle(data NotifyData) string {
-	title := "服务更新成功"
+	actionText := "更新成功"
 	if data.Status == "failed" {
-		title = "服务更新失败"
+		actionText = "更新失败"
 	}
 	if data.ServiceName != "" {
-		title += " - " + data.ServiceName
+		return data.ServiceName + " " + actionText
 	}
-	return title
+	return "服务" + actionText
 }
 
 func notifyActionText(action string) string {
@@ -425,6 +496,8 @@ func notifyActionText(action string) string {
 		return "拉取代码"
 	case "update":
 		return "更新代码"
+	case "force_update":
+		return "强制更新"
 	default:
 		return "更新服务"
 	}

@@ -254,7 +254,7 @@ func (w *WebhookService) processPushEventWithOptions(ctx context.Context, servic
 	if err := utils.IsValidDirectory(service.Dir); err != nil {
 		bizErr := common.WrapError(common.ErrCodeInvalidParam, "服务工作目录无效", err)
 		w.logService.LogOperation(ctx, service.Id, webhookLogOperation, "failed", "", bizErr.Error(), 0)
-		w.notifyUpdate(result, service, bizErr)
+		w.notifyUpdate(ctx, result, service, bizErr)
 		return result, bizErr
 	}
 
@@ -262,7 +262,7 @@ func (w *WebhookService) processPushEventWithOptions(ctx context.Context, servic
 	if err != nil {
 		bizErr := common.WrapError(common.ErrCodeCommandFailed, "获取当前Git分支失败", err)
 		w.logService.LogOperation(ctx, service.Id, webhookLogOperation, "failed", "", bizErr.Error(), 0)
-		w.notifyUpdate(result, service, bizErr)
+		w.notifyUpdate(ctx, result, service, bizErr)
 		return result, bizErr
 	}
 	if currentBranch != result.Branch {
@@ -278,7 +278,7 @@ func (w *WebhookService) processPushEventWithOptions(ctx context.Context, servic
 		bizErr := common.WrapError(common.ErrCodeCommandFailed, "更新项目失败", err)
 		result.Output = strings.TrimSpace(pullOutput)
 		w.logService.LogOperation(ctx, service.Id, webhookLogOperation, "failed", pullOutput, bizErr.Error(), time.Since(startTime))
-		w.notifyUpdate(result, service, bizErr)
+		w.notifyUpdate(ctx, result, service, bizErr)
 		return result, bizErr
 	}
 
@@ -291,7 +291,7 @@ func (w *WebhookService) processPushEventWithOptions(ctx context.Context, servic
 			bizErr := common.WrapError(common.ErrCodeCommandFailed, "执行重启前置脚本失败", hookErr)
 			result.Output = strings.TrimSpace(pullOutput)
 			w.logService.LogOperation(ctx, service.Id, webhookLogOperation, "failed", pullOutput, bizErr.Error(), time.Since(startTime))
-			w.notifyUpdate(result, service, bizErr)
+			w.notifyUpdate(ctx, result, service, bizErr)
 			return result, bizErr
 		}
 	}
@@ -299,14 +299,15 @@ func (w *WebhookService) processPushEventWithOptions(ctx context.Context, servic
 	pullOutput = strings.TrimSpace(pullOutput)
 	result.Output = pullOutput
 	result.Updated = true
-	result.ReleaseNotes = w.lastCommitMessage(ctx, service.Dir)
+	result.ReleaseNotes = w.recentCommitMessages(ctx, service.Dir, 2)
+	result.CommitAuthor = w.lastCommitAuthor(ctx, service.Dir)
 
 	hasRestartCommand := strings.TrimSpace(service.CmdStart) != "" || strings.TrimSpace(service.CmdRestart) != ""
 	if !service.AutoRestart || !hasRestartCommand {
 		result.Action = "update"
 		w.markProcessed(service.Id, event.After)
 		w.logService.LogOperation(ctx, service.Id, webhookLogOperation, "success", pullOutput, "", time.Since(startTime))
-		w.notifyUpdate(result, service, nil)
+		w.notifyUpdate(ctx, result, service, nil)
 		return result, nil
 	}
 
@@ -331,32 +332,39 @@ func (w *WebhookService) processPushEventWithOptions(ctx context.Context, servic
 		bizErr := common.WrapError(common.ErrCodeCommandFailed, "服务"+actionText+"失败", err)
 		w.logService.LogOperation(ctx, service.Id, webhookLogOperation, "failed",
 			pullOutput+"\n"+commandOutput, bizErr.Error(), time.Since(startTime))
-		w.notifyUpdate(result, service, bizErr)
+		w.notifyUpdate(ctx, result, service, bizErr)
 		return result, bizErr
 	}
 
 	w.markProcessed(service.Id, event.After)
 	w.logService.LogOperation(ctx, service.Id, webhookLogOperation, "success",
 		pullOutput+"\n"+commandOutput, "", time.Since(startTime))
-	w.notifyUpdate(result, service, nil)
+	w.notifyUpdate(ctx, result, service, nil)
 
 	return result, nil
 }
 
 // notifyUpdate 异步推送服务更新通知
-func (w *WebhookService) notifyUpdate(result *model.WebhookResult, service *model.ServiceModel, err error) {
+func (w *WebhookService) notifyUpdate(ctx context.Context, result *model.WebhookResult, service *model.ServiceModel, err error) {
 	if w.notifyService == nil || result == nil {
 		return
 	}
 
+	port := int64(0)
+	if service != nil {
+		port = service.Port
+	}
 	data := NotifyData{
 		ServiceId:     result.ServiceId,
 		ServiceName:   result.ServiceName,
+		Port:          port,
 		Ref:           result.Ref,
 		Branch:        result.Branch,
 		CommitSha:     result.CommitSha,
+		CommitAuthor:  result.CommitAuthor,
 		ProjectPath:   result.ProjectPath,
 		ProjectUrl:    result.ProjectUrl,
+		ConsoleUrl:    buildServiceConsoleURL(resolveConsoleBaseURL(ctx), result.ServiceId),
 		ReleaseNotes:  result.ReleaseNotes,
 		Action:        result.Action,
 		Updated:       result.Updated,
@@ -434,9 +442,28 @@ func (w *WebhookService) currentBranch(ctx context.Context, dir string) (string,
 	return branch, nil
 }
 
-// lastCommitMessage 获取最新提交的说明，用于发版说明
-func (w *WebhookService) lastCommitMessage(ctx context.Context, dir string) string {
-	output, err := w.runGit(ctx, dir, defaultBranchTimeout, "log", "-1", "--pretty=format:%s")
+// recentCommitMessages 获取最近几条提交说明，用于发版说明（merge 提交时可看到实际改动提交）
+func (w *WebhookService) recentCommitMessages(ctx context.Context, dir string, limit int) string {
+	if limit <= 0 {
+		limit = 2
+	}
+	output, err := w.runGit(ctx, dir, defaultBranchTimeout, "log", "-n", strconv.Itoa(limit), "--pretty=format:%s")
+	if err != nil {
+		return ""
+	}
+	lines := strings.Split(strings.ReplaceAll(output, "\r\n", "\n"), "\n")
+	messages := make([]string, 0, limit)
+	for _, line := range lines {
+		if line = strings.TrimSpace(line); line != "" {
+			messages = append(messages, line)
+		}
+	}
+	return strings.Join(messages, "；")
+}
+
+// lastCommitAuthor 获取最新提交的提交人
+func (w *WebhookService) lastCommitAuthor(ctx context.Context, dir string) string {
+	output, err := w.runGit(ctx, dir, defaultBranchTimeout, "log", "-1", "--pretty=format:%an")
 	if err != nil {
 		return ""
 	}
