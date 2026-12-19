@@ -128,10 +128,12 @@ func (s *ServiceService) UpdateService(ctx context.Context, service *model.Servi
 	}
 	// 确保布尔值和可清空的字段也能更新
 	if err := s.db.WithContext(ctx).Model(&existing).Updates(map[string]interface{}{
+		"title":            service.Title,
 		"auto_restart":     service.AutoRestart,
 		"webhook_token":    service.WebhookToken,
 		"webhook_branch":   strings.TrimSpace(service.WebhookBranch),
 		"notify_urls":      service.NotifyUrls,
+		"cmd_start":        service.CmdStart,
 		"cmd_stop":         service.CmdStop,
 		"cmd_restart":      service.CmdRestart,
 		"health_check_url": service.HealthCheckUrl,
