@@ -5,14 +5,14 @@
 ## ✨ 功能特性
 
 - **服务管理**：添加、更新、删除、查询服务，支持启动、停止、重启、强制重启、强杀、更新代码；可按服务配置「更新代码后自动重启」
-- **项目自动识别**：添加 / 编辑服务时可根据目录识别 Go、EasySwoole 项目，自动填充启动 / 停止 / 重启命令；Go 项目可自动生成 `start.sh`
+- **项目自动识别**：添加 / 编辑服务时可根据目录识别 Go、EasySwoole、PHP-FPM 项目，自动填充启动 / 停止 / 重启命令；Go 项目可自动生成 `start.sh`；PHP-FPM 项目命令可留空，更新代码时只拉取不重启
 - **批量操作**：批量启动 / 停止 / 重启 / 强杀 / 更新代码多个服务；界面支持搜索、状态筛选、勾选批量操作和操作日志查看
 - **端口状态检测**：通过端口监听判断运行状态，展示 PID 与进程名
 - **首次初始化**：数据库不可用或数据表不存在时自动进入初始化页面，自动建库建表并写回配置，无需重启切换
 - **GitLab Webhook 自动部署**：校验 Token 与分支，自动 `git pull --ff-only` 并重启 / 启动服务，支持重复提交去重
 - **消息通知**：自动识别飞书 / 钉钉 / 企业微信机器人，支持消息模板、任务编号 CI 链接、发版说明，成功 / 失败使用不同颜色标题
 - **配置面板**：`/settings` 页面在线修改基础配置、数据库、Webhook、机器人通知与启动脚本模板，关键配置写入数据库 `ctl_config` 表（数据库连接配置写入 `config.yml`）；添加 / 编辑服务时可一键应用模板
-- **操作日志**：操作结果异步批量写入 `ctl_service_log`
+- **操作日志**：启动 / 停止 / 重启 / 强杀 / 更新代码 / Webhook 更新的结果与命令输出异步写入 `ctl_service_log`；支持访问 `/logs` 日志中心按服务、操作、状态筛选、分页查看和查看完整命令输出
 
 ## 🚀 快速开始
 
@@ -121,6 +121,7 @@ Webhook 配置已从全局配置迁移到每个服务项目：
 - 选择项目目录时可根据文件自动识别项目类型；也可点击「识别命令」重新识别：
   - **Go 项目**：识别 `go.mod`，自动填充 `./start.sh`；如 `start.sh` 不存在会自动生成通用启动脚本
   - **EasySwoole 项目**：识别 `easyswoole` 或 `composer.json`，自动选择 `/usr/local/php*/bin/php` 中版本最高的 PHP，并填充 `server start -d` / `server stop`；重启命令默认留空，由 LaterCtl 执行「停止 + 启动」
+  - **PHP-FPM 项目**：识别 `index.php` / `public/index.php` 等 PHP 项目文件，启动 / 停止 / 重启命令留空；更新代码只同步代码，不重启进程
 - 手动填写目录时也可使用「选择目录」按钮浏览服务器 `/data/wwwroot` 下的目录
 
 GitHub 仓库配置 **Settings → Webhooks → Add webhook**：
@@ -263,6 +264,9 @@ curl -X POST http://localhost:10000/api/v1/batch/stop-all
 
 # 查看服务最近操作日志
 curl http://localhost:10000/api/v1/service/logs/1?limit=30
+
+# 全局操作日志（支持 service_id / operation / status / page / page_size）
+curl "http://localhost:10000/api/v1/logs?page=1&page_size=20&operation=update_code&status=failed"
 ```
 
 #### 系统配置 / 初始化 / Webhook
