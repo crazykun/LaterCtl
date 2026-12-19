@@ -1541,7 +1541,7 @@
                             } else if (menudata.id === 'test_webhook') {
                                 testServiceWebhook(data.id, data.webhook_token);
                             } else if (menudata.id === 'del') {
-                                layer.confirm('确定删除服务「' + (data.title || data.name) + '」吗？删除后不可恢复。', function (index) {
+                                layer.confirm('确定删除服务「' + (data.title || data.name) + '」吗？删除后列表不再显示，数据会保留。', function (index) {
                                     operation(index, data.id, 'service/delete/');
                                 });
                             } else if (menudata.id === 'force_restart') {
