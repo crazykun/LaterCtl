@@ -342,6 +342,13 @@
         var serviceTemplates = [];
         var allServices = [];
         var selectedServiceIds = new Set();
+        var requestedServiceId = '';
+        var requestedServiceLocated = false;
+        try {
+            requestedServiceId = new URLSearchParams(window.location.search).get('service_id') || '';
+        } catch (e) {
+            requestedServiceId = '';
+        }
         var serviceTableId = 'serviceTable';
         var autoRefreshTimer = null;
         var dirPickerTarget = 'i';
@@ -591,6 +598,8 @@
                         return;
                     }
 
+                    applyDetectedProjectMeta(prefix, info);
+
                     if (info.project_type === 'go' && info.need_generate_script) {
                         generateGoStartScript(prefix, path);
                         return;
@@ -598,7 +607,11 @@
 
                     fillProjectCommands(prefix, info);
                     if (!silent) {
-                        layer.msg('已识别：' + info.project_name);
+                        var detail = info.project_name || '';
+                        if (info.detected_port) {
+                            detail += '，端口 ' + info.detected_port;
+                        }
+                        layer.msg('已识别：' + detail);
                     }
                 },
                 error: function () {
@@ -634,6 +647,21 @@
                     layer.alert('生成启动脚本失败');
                 }
             });
+        }
+
+        function applyDetectedProjectMeta(prefix, info) {
+            var suggestedName = $.trim(info.suggested_name || '');
+            if (suggestedName) {
+                if (!$.trim($('#' + prefix + '_title').val())) {
+                    $('#' + prefix + '_title').val(suggestedName);
+                }
+                if (!$.trim($('#' + prefix + '_name').val())) {
+                    $('#' + prefix + '_name').val(suggestedName);
+                }
+            }
+            if (info.detected_port && !$.trim($('#' + prefix + '_port').val())) {
+                $('#' + prefix + '_port').val(info.detected_port);
+            }
         }
 
         function fillProjectCommands(prefix, info) {
@@ -711,6 +739,16 @@
                             return;
                         }
                         allServices = r.data || [];
+                        if (!requestedServiceLocated && requestedServiceId) {
+                            requestedServiceLocated = true;
+                            var targetService = allServices.filter(function (item) {
+                                return String(item.id) === String(requestedServiceId);
+                            })[0];
+                            if (targetService) {
+                                $('#service_keyword').val(targetService.name || targetService.title || '');
+                                layer.msg('已定位到服务：' + (targetService.title || targetService.name), { time: 1500 });
+                            }
+                        }
                         renderStats();
                         applyFilters();
                     },

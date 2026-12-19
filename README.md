@@ -84,7 +84,7 @@ chmod +x restart.sh
 
 - **基础配置**：应用名称、运行模式、版本、运行环境、监听地址与端口、读 / 写 / 空闲超时（监听地址、端口、运行模式需重启生效；局域网访问可将监听地址设为 `0.0.0.0`）
 - **数据库配置**：主机、端口、用户名、密码、数据库名；密码不回显，留空表示保持不变，可勾选「清空密码」；修改后需重启生效
-- **默认机器人通知**：启用开关、默认机器人地址（飞书 / 钉钉 / 企业微信，自动识别渠道）、CI 地址模板、消息模板、发送超时，支持「发送测试消息」；单个项目配置的通知地址优先于这里的默认地址
+- **默认机器人通知**：启用开关、默认机器人地址（飞书 / 钉钉 / 企业微信，自动识别渠道）、服务管理访问地址、CI 地址模板、消息模板、发送超时，支持「发送测试消息」；单个项目配置的通知地址优先于这里的默认地址
 - **通用启动脚本模板**：维护模板名称、启动 / 关闭 / 重启命令；添加或编辑服务时可点击「快速模板」一键填充
 - **项目目录选择**：添加 / 编辑服务时可点击「选择目录」浏览服务器目录（默认根目录 `/data/wwwroot`），目录项会标记是否为 Git 仓库
 - **项目 Webhook**：每个服务自动生成独立 Webhook 令牌与地址，支持复制；可配置允许分支与项目级通知机器人地址
@@ -122,6 +122,8 @@ Webhook 配置已从全局配置迁移到每个服务项目：
 - 服务列表可直接点击「更新」手动拉取最新代码（普通更新保持 `git pull --ff-only`）；是否自动重启由服务的「更新代码后自动重启」配置决定
 - 服务列表「强制更新」按钮会执行：`git checkout -f` → `git clean -f` → `git pull --ff-only` → 执行重启前置脚本 → 重启 / 启动服务（未配置启动命令时跳过重启）；界面有按钮说明和确认弹窗，会丢弃本地未提交修改并删除未被 `.gitignore` 忽略的未跟踪文件
 - 选择项目目录时可根据文件自动识别项目类型；也可点击「识别命令」重新识别：
+  - 中文名称 / 英文标识为空时，自动用项目目录名填充
+  - 端口为空时自动提取并填入：EasySwoole 读取 `dev.php` 的 `MAIN_SERVER.PORT`；Go 项目检测 go-zero（`go.mod` 含 `go-zero`）并读取 `etc/*.yaml` 等配置中的 `Port` 或 `ListenOn`
   - **Go 项目**：识别 `go.mod`，自动填充 `./start.sh`；如 `start.sh` 不存在会自动生成通用启动脚本
   - **EasySwoole 项目**：识别 `easyswoole` 或 `composer.json`，自动选择 `/usr/local/php*/bin/php` 中版本最高的 PHP，并填充 `server start -d` / `server stop`；重启命令默认留空，由 LaterCtl 执行「停止 + 启动」
   - **PHP-FPM 项目**：识别 `index.php` / `public/index.php` 等 PHP 项目文件，启动 / 停止 / 重启命令留空；更新代码只同步代码，不重启进程
@@ -178,6 +180,7 @@ notify:
     - "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=xxx"
   template: "" # 留空使用内置默认模板
   ci_url_template: "" # CI 地址模板，如 https://github.com/{{.ProjectPath}}/actions
+  console_url: "" # 服务管理访问地址，如 http://192.0.2.10:10000/；留空时自动使用触发请求的访问地址
   timeout: 5s
 ```
 
@@ -187,24 +190,29 @@ notify:
 - **钉钉**：`oapi.dingtalk.com/robot/send` → Markdown 消息，成功 `✅` / 失败 `❌` 标题（如开启关键词校验，请在模板中包含关键词）
 - **企业微信**：`qyapi.weixin.qq.com/cgi-bin/webhook/send` → Markdown 消息，绿色 / 橙红色标题
 
-默认消息包含：**任务编号**（链接到 CI 地址）、**发版说明**（最新提交说明）、服务、分支、操作、发布状态和时间。
+默认标题：`<服务名称> 更新成功` / `<服务名称> 更新失败`（无服务名时为「服务更新成功 / 失败」）。
 
-- **任务编号**：默认取提交短 SHA，链接使用 `ci_url_template` 渲染；留空时根据 `project.web_url` 自动生成提交地址（GitHub 生成 `/commit/<sha>/checks`，GitLab 生成 `/-/commit/<sha>`）。`ci_url_template` 可用变量：`ProjectPath`、`ProjectUrl`、`CommitSha`、`CommitShort`、`TaskId`、`Branch`、`ServiceName`、`ServiceId`
-- **发版说明**：Webhook 执行 `git pull` 后通过 `git log -1` 获取的最新提交说明
+默认消息包含：**服务名称**（可点击跳转项目地址）、**服务管理**（点击「链接」跳转到 LaterCtl 并定位到当前服务）、**端口**、**发版说明**（最近两条提交说明）、**更新人**（最新 Git 提交人）、操作、发布状态和时间。
 
-消息模板使用 Go `text/template` 语法，可用变量：`TaskId`、`TaskUrl`、`ProjectPath`、`ProjectUrl`、`ReleaseNotes`、`ServiceId`、`ServiceName`、`Ref`、`Branch`、`CommitSha`、`CommitShort`、`Action`、`ActionText`、`Status`、`StatusText`、`Updated`、`Error`、`Output`、`CommandOutput`、`Time`。示例：
+- **服务名称链接**：Webhook payload 的 `project.web_url` / `repository.html_url`
+- **服务管理链接**：使用配置的 `notify.console_url`；留空时自动使用触发请求的访问地址（如 `http://192.0.2.10:10000/`），并附带 `?service_id=<id>`，打开控制台后自动按当前服务过滤定位
+- **更新人**：Webhook 执行 `git pull` 后通过 `git log -1 --pretty=format:%an` 获取的最新提交人
+- **发版说明**：Webhook 执行 `git pull` 后通过 `git log -n 2 --pretty=format:%s` 获取最近两条提交说明并用「；」拼接，merge 提交时也能看到上一次实际提交日志
+
+消息模板使用 Go `text/template` 语法，可用变量：`ServiceId`、`ServiceName`、`Port`、`ProjectPath`、`ProjectUrl`、`ConsoleUrl`、`ReleaseNotes`、`CommitAuthor`、`Ref`、`Branch`、`CommitSha`、`CommitShort`、`TaskId`、`TaskUrl`、`Action`、`ActionText`、`Status`、`StatusText`、`Updated`、`Error`、`Output`、`CommandOutput`、`Time`。示例：
 
 ```yaml
 notify:
   enabled: true
   urls:
     - "https://open.feishu.cn/open-apis/bot/v2/hook/xxx"
-  ci_url_template: "https://github.com/{{.ProjectPath}}/actions"
+  console_url: "http://192.0.2.10:10000/"
   template: |
-    任务编号: {{if .TaskUrl}}[{{.TaskId}}]({{.TaskUrl}}){{else}}{{.TaskId}}{{end}}
-    发版说明: {{.ReleaseNotes}}
-    服务: {{.ServiceName}} (ID: {{.ServiceId}})
-    分支: {{.Branch}}
+    服务: {{if .ProjectUrl}}[{{.ServiceName}}]({{.ProjectUrl}}){{else}}{{.ServiceName}}{{end}}
+    服务管理: {{if .ConsoleUrl}}[链接]({{.ConsoleUrl}}){{else}}无{{end}}
+    端口: {{.Port}}
+    发版说明: {{if .ReleaseNotes}}{{.ReleaseNotes}}{{else}}无{{end}}
+    更新人: {{.CommitAuthor}}
     操作: {{.ActionText}}
     发布状态: {{.StatusText}}
     时间: {{.Time}}
@@ -328,6 +336,7 @@ notify:
   urls: []
   template: ""
   ci_url_template: ""
+  console_url: ""
   timeout: 5s
 
 service_templates:
