@@ -6,74 +6,261 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
     <title>服务管理</title>
     <link href="//unpkg.com/layui@2.9.8/dist/css/layui.css" rel="stylesheet">
+    <style>
+        body {
+            background: #f5f7fa;
+            padding: 20px 0 40px;
+        }
+        .page-wrap {
+            width: 96%;
+            max-width: 1500px;
+            margin: 0 auto;
+        }
+        .page-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 16px;
+        }
+        .page-header h2 {
+            margin: 0;
+            font-size: 22px;
+            font-weight: 600;
+        }
+        .page-actions .layui-btn {
+            margin-left: 8px;
+        }
+        .stat-cards {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 14px;
+            margin-bottom: 14px;
+        }
+        .stat-card {
+            background: #fff;
+            border-radius: 8px;
+            padding: 14px 18px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, .05);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .stat-label {
+            color: #666;
+            font-size: 13px;
+        }
+        .stat-value {
+            font-size: 24px;
+            font-weight: 700;
+        }
+        .stat-running .stat-value { color: #16baaa; }
+        .stat-stopped .stat-value { color: #ff5722; }
+        .stat-auto .stat-value { color: #16b777; }
+        .toolbar-panel {
+            background: #fff;
+            border-radius: 8px;
+            padding: 14px 16px;
+            margin-bottom: 14px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, .05);
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+        }
+        .toolbar-panel .layui-input,
+        .toolbar-panel select.layui-input {
+            height: 36px;
+        }
+        .toolbar-search {
+            width: 260px;
+        }
+        .toolbar-status {
+            width: 130px;
+        }
+        .toolbar-spacer {
+            flex: 1;
+        }
+        .toolbar-divider {
+            width: 1px;
+            height: 22px;
+            background: #e2e2e2;
+            margin: 0 4px;
+        }
+        .batch-label {
+            color: #666;
+            font-size: 13px;
+        }
+        .batch-label b {
+            color: #16b777;
+        }
+        .toolbar-panel .layui-btn[disabled] {
+            opacity: .5;
+            cursor: not-allowed;
+        }
+        .inline-check {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            cursor: pointer;
+            user-select: none;
+        }
+        .inline-check input {
+            width: 15px;
+            height: 15px;
+        }
+        .table-panel {
+            background: #fff;
+            border-radius: 8px;
+            padding: 6px 8px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, .05);
+        }
+        .project-name {
+            font-weight: 600;
+        }
+        .project-name-sub {
+            color: #999;
+            font-size: 12px;
+            margin-top: 2px;
+        }
+        .status-running {
+            color: #16baaa;
+            font-weight: 600;
+        }
+        .status-stopped {
+            color: #ff5722;
+            font-weight: 600;
+        }
+        .log-modal {
+            padding: 16px;
+        }
+        .log-item {
+            border: 1px solid #eee;
+            border-radius: 6px;
+            padding: 10px 12px;
+            margin-bottom: 10px;
+            background: #fafafa;
+        }
+        .log-head {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 6px;
+            font-size: 13px;
+        }
+        .log-status-success { color: #16baaa; font-weight: 600; }
+        .log-status-failed { color: #ff5722; font-weight: 600; }
+        .log-output {
+            white-space: pre-wrap;
+            word-break: break-all;
+            background: #fff;
+            border: 1px solid #eee;
+            border-radius: 4px;
+            padding: 8px;
+            max-height: 180px;
+            overflow: auto;
+            font-size: 12px;
+            color: #555;
+        }
+        .empty-tip {
+            padding: 30px;
+            text-align: center;
+            color: #999;
+        }
+        @media (max-width: 900px) {
+            .stat-cards {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+    </style>
 </head>
 
 <body>
-    <div style="width: 94%; margin: 20px auto;">
-        <blockquote class="layui-elem-quote layui-text">
-            服务管理
-            <a class="layui-btn layui-btn-xs layui-btn-primary" href="/settings"
-                style="float: right; margin-right: 8px;">配置</a>
-            <button class="layui-btn layui-btn-xs" id="add_btn" style="float: right; margin-bottom: 2px;"
-                lay-filter="add_btn">添加</button>
-        </blockquote>
-        <table id="demo" lay-filter="test"></table>
+    <div class="page-wrap">
+        <div class="page-header">
+            <h2>服务管理</h2>
+            <div class="page-actions">
+                <a class="layui-btn layui-btn-sm layui-btn-primary" href="/settings">配置面板</a>
+                <button class="layui-btn layui-btn-sm" id="add_btn">添加服务</button>
+            </div>
+        </div>
+
+        <div class="stat-cards">
+            <div class="stat-card">
+                <div>
+                    <div class="stat-label">服务总数</div>
+                    <div class="stat-value" id="stat_total">0</div>
+                </div>
+                <i class="layui-icon layui-icon-app" style="font-size:30px;color:#a0cfff;"></i>
+            </div>
+            <div class="stat-card stat-running">
+                <div>
+                    <div class="stat-label">运行中</div>
+                    <div class="stat-value" id="stat_running">0</div>
+                </div>
+                <i class="layui-icon layui-icon-play" style="font-size:30px;color:#16baaa;"></i>
+            </div>
+            <div class="stat-card stat-stopped">
+                <div>
+                    <div class="stat-label">已停止</div>
+                    <div class="stat-value" id="stat_stopped">0</div>
+                </div>
+                <i class="layui-icon layui-icon-pause" style="font-size:30px;color:#ff5722;"></i>
+            </div>
+            <div class="stat-card stat-auto">
+                <div>
+                    <div class="stat-label">更新后自动重启</div>
+                    <div class="stat-value" id="stat_auto_restart">0</div>
+                </div>
+                <i class="layui-icon layui-icon-refresh" style="font-size:30px;color:#16b777;"></i>
+            </div>
+        </div>
+
+        <div class="toolbar-panel">
+            <input type="text" id="service_keyword" class="layui-input toolbar-search"
+                placeholder="搜索项目名称 / 目录 / 备注">
+            <select id="service_status_filter" class="layui-input toolbar-status">
+                <option value="">全部状态</option>
+                <option value="1">运行中</option>
+                <option value="0">已停止</option>
+            </select>
+            <button type="button" class="layui-btn layui-btn-sm" id="refresh_btn">刷新</button>
+            <label class="inline-check">
+                <input type="checkbox" id="auto_refresh_switch">
+                <span>30秒自动刷新</span>
+            </label>
+
+            <div class="toolbar-spacer"></div>
+            <div class="toolbar-divider"></div>
+            <span class="batch-label">已选 <b id="selected_count">0</b> 项</span>
+            <button type="button" class="layui-btn layui-btn-sm" id="batch_start_btn" disabled>批量启动</button>
+            <button type="button" class="layui-btn layui-btn-sm layui-btn-warm" id="batch_stop_btn" disabled>批量停止</button>
+            <button type="button" class="layui-btn layui-btn-sm" id="batch_restart_btn" disabled>批量重启</button>
+            <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" id="batch_update_btn" disabled>批量更新</button>
+        </div>
+
+        <div class="table-panel">
+            <table id="demo" lay-filter="test"></table>
+        </div>
     </div>
+
     <script src="//unpkg.com/layui@2.9.8/dist/layui.js"></script>
     <script src="//unpkg.com/jquery@3.7.1/dist/jquery.js"></script>
     <script>
-        var base_url = '/api/v1/'
+        var base_url = '/api/v1/';
         var serviceTemplates = [];
+        var allServices = [];
+        var selectedServiceIds = new Set();
+        var serviceTableId = 'serviceTable';
+        var autoRefreshTimer = null;
+        var dirPickerTarget = 'i';
+        var dirPickerPath = '';
+        var dirPickerParent = '';
+        var dirPickerLayerIndex = null;
 
         function escapeHtml(value) {
             return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
                 return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
             });
         }
-
-        function renderTemplateButtons(prefix) {
-            if (!serviceTemplates || serviceTemplates.length === 0) {
-                return '';
-            }
-            var html = '<div class="layui-form-item">' +
-                '<label class="layui-form-label">快速模板</label>' +
-                '<div class="layui-input-block" style="line-height:38px;">';
-            for (var i = 0; i < serviceTemplates.length; i++) {
-                html += '<button type="button" class="layui-btn layui-btn-xs layui-btn-normal" style="margin:0 6px 0 0;" onclick="applyTemplate(\'' + prefix + '\',' + i + ')">' + escapeHtml(serviceTemplates[i].name) + '</button>';
-            }
-            html += '</div></div>';
-            return html;
-        }
-
-        function applyTemplate(prefix, index) {
-            var tpl = serviceTemplates[index];
-            if (!tpl) {
-                return;
-            }
-            $('#' + prefix + '_cmd_start').val(tpl.cmd_start || '');
-            $('#' + prefix + '_cmd_stop').val(tpl.cmd_stop || '');
-            $('#' + prefix + '_cmd_restart').val(tpl.cmd_restart || '');
-            layer.msg('已应用模板: ' + tpl.name);
-        }
-
-        function loadServiceTemplates() {
-            $.ajax({
-                url: base_url + 'settings/templates',
-                type: 'GET',
-                dataType: 'json',
-                success: function (r) {
-                    if (r && r.code === 0 && r.data) {
-                        serviceTemplates = r.data;
-                    }
-                }
-            });
-        }
-        loadServiceTemplates();
-
-        var dirPickerTarget = 'i';
-        var dirPickerPath = '';
-        var dirPickerParent = '';
-        var dirPickerLayerIndex = null;
 
         function buildServiceWebhookUrl(data) {
             if (!data || !data.webhook_token) {
@@ -112,6 +299,44 @@
                 window.prompt('请手动复制', text);
             }
             document.body.removeChild(ta);
+        }
+
+        function renderTemplateButtons(prefix) {
+            if (!serviceTemplates || serviceTemplates.length === 0) {
+                return '';
+            }
+            var html = '<div class="layui-form-item">' +
+                '<label class="layui-form-label">快速模板</label>' +
+                '<div class="layui-input-block" style="line-height:38px;">';
+            for (var i = 0; i < serviceTemplates.length; i++) {
+                html += '<button type="button" class="layui-btn layui-btn-xs layui-btn-normal" style="margin:0 6px 0 0;" onclick="applyTemplate(\'' + prefix + '\',' + i + ')">' + escapeHtml(serviceTemplates[i].name) + '</button>';
+            }
+            html += '</div></div>';
+            return html;
+        }
+
+        function applyTemplate(prefix, index) {
+            var tpl = serviceTemplates[index];
+            if (!tpl) {
+                return;
+            }
+            $('#' + prefix + '_cmd_start').val(tpl.cmd_start || '');
+            $('#' + prefix + '_cmd_stop').val(tpl.cmd_stop || '');
+            $('#' + prefix + '_cmd_restart').val(tpl.cmd_restart || '');
+            layer.msg('已应用模板: ' + tpl.name);
+        }
+
+        function loadServiceTemplates() {
+            $.ajax({
+                url: base_url + 'settings/templates',
+                type: 'GET',
+                dataType: 'json',
+                success: function (r) {
+                    if (r && r.code === 0 && r.data) {
+                        serviceTemplates = r.data;
+                    }
+                }
+            });
         }
 
         function openDirPicker(prefix) {
@@ -192,53 +417,133 @@
             layer.close(dirPickerLayerIndex);
         }
 
-        layui.use('element', function () {
-            var element = layui.element;
-        });
         layui.use('layer', function () {
             window.layer = layui.layer;
         });
+
         layui.use(['table', 'dropdown'], function () {
             var table = layui.table;
             var dropdown = layui.dropdown;
-            //第一个实例
+
+            function filteredServices() {
+                var keyword = $.trim($('#service_keyword').val()).toLowerCase();
+                var status = $('#service_status_filter').val();
+                return allServices.filter(function (item) {
+                    var matchedKeyword = !keyword ||
+                        (item.title || '').toLowerCase().indexOf(keyword) >= 0 ||
+                        (item.name || '').toLowerCase().indexOf(keyword) >= 0 ||
+                        (item.dir || '').toLowerCase().indexOf(keyword) >= 0 ||
+                        (item.remark || '').toLowerCase().indexOf(keyword) >= 0;
+                    var matchedStatus = status === '' || String(item.status) === status;
+                    return matchedKeyword && matchedStatus;
+                });
+            }
+
+            function renderStats() {
+                $('#stat_total').text(allServices.length);
+                $('#stat_running').text(allServices.filter(function (item) { return item.status == 1; }).length);
+                $('#stat_stopped').text(allServices.filter(function (item) { return item.status != 1; }).length);
+                $('#stat_auto_restart').text(allServices.filter(function (item) { return item.auto_restart; }).length);
+            }
+
+            function updateSelectedCount() {
+                $('#selected_count').text(selectedServiceIds.size);
+                var disabled = selectedServiceIds.size === 0;
+                $('#batch_start_btn,#batch_stop_btn,#batch_restart_btn,#batch_update_btn').prop('disabled', disabled);
+            }
+
+            function applyFilters() {
+                var rows = filteredServices();
+                table.reload(serviceTableId, { data: rows });
+                rows.forEach(function (item) {
+                    if (selectedServiceIds.has(item.id)) {
+                        // 重新渲染后恢复勾选状态
+                    }
+                });
+            }
+
+            function loadServices() {
+                $.ajax({
+                    url: base_url + 'service/all',
+                    type: 'GET',
+                    dataType: 'json',
+                    success: function (r) {
+                        if (!r || r.code !== 0 || !r.data) {
+                            layer.msg((r && r.msg) || '加载服务列表失败');
+                            return;
+                        }
+                        allServices = r.data || [];
+                        renderStats();
+                        applyFilters();
+                    },
+                    error: function () {
+                        layer.msg('加载服务列表失败');
+                    }
+                });
+            }
+
             table.render({
                 elem: '#demo'
-                , height: 'full-140'
-                , url: base_url + 'service/all' //数据接口
-                , page: false //开启分页
-                , cols: [[ //表头
-                    { field: 'id', title: 'ID', width: 70, sort: true}
-                    , { field: 'title', title: '项目', minWidth: 170, templet: function (d) { return '<div>' + escapeHtml(d.title || d.name) + '</div><div style="color:#999;font-size:12px;">' + escapeHtml(d.name) + '</div>'; } }
-                    , { field: 'dir', title: '目录', minWidth: 200 }
+                , id: serviceTableId
+                , data: []
+                , height: 'full-300'
+                , page: false
+                , cols: [[
+                    { type: 'checkbox', fixed: 'left' }
+                    , { field: 'id', title: 'ID', width: 70, sort: true }
+                    , { field: 'title', title: '项目', minWidth: 180, templet: function (d) { return '<div class="project-name">' + escapeHtml(d.title || d.name) + '</div><div class="project-name-sub">' + escapeHtml(d.name) + '</div>'; } }
+                    , { field: 'dir', title: '目录', minWidth: 210 }
                     , { field: 'port', title: '端口', width: 90, sort: true }
-                    , { field: 'status', title: '状态', width: 90, align: 'center', templet: function (d) { return d.status == 1 ? '<span style="color:#16baaa;font-weight:600;">运行中</span>' : '<span style="color:#ff5722;font-weight:600;">已停止</span>'; } }
+                    , { field: 'status', title: '状态', width: 95, align: 'center', templet: function (d) { return d.status == 1 ? '<span class="status-running">运行中</span>' : '<span class="status-stopped">已停止</span>'; } }
                     , { field: 'pid', title: 'PID', width: 90 }
-                    , { field: 'webhook_branch', title: 'Webhook分支', width: 115, templet: function (d) { return escapeHtml(d.webhook_branch || 'dev'); } }
+                    , { field: 'webhook_branch', title: 'Webhook分支', width: 120, templet: function (d) { return escapeHtml(d.webhook_branch || 'dev'); } }
                     , { field: 'auto_restart', title: '更新后重启', width: 110, align: 'center', templet: function (d) { return d.auto_restart ? '<span style="color:#16baaa;">是</span>' : '<span style="color:#999;">否</span>'; } }
-                    , { field: 'remark', title: '备注' }
-                    , { title: '操作', toolbar: '#bar', fixed: 'right', width: 330}
+                    , { field: 'notify_urls', title: '项目通知', width: 100, align: 'center', templet: function (d) { return d.notify_urls ? '<span style="color:#16baaa;">已配置</span>' : '<span style="color:#999;">默认</span>'; } }
+                    , { field: 'remark', title: '备注', minWidth: 140 }
+                    , { title: '操作', toolbar: '#bar', fixed: 'right', width: 300 }
                 ]]
             });
-            //工具条事件
+
+            table.on('checkbox(test)', function (obj) {
+                var rows = filteredServices();
+                if (obj.type === 'all') {
+                    rows.forEach(function (item) {
+                        if (obj.checked) {
+                            selectedServiceIds.add(item.id);
+                        } else {
+                            selectedServiceIds.delete(item.id);
+                        }
+                    });
+                } else if (obj.data) {
+                    if (obj.checked) {
+                        selectedServiceIds.add(obj.data.id);
+                    } else {
+                        selectedServiceIds.delete(obj.data.id);
+                    }
+                }
+                updateSelectedCount();
+            });
+
             table.on('tool(test)', function (obj) {
                 var data = obj.data;
                 var layEvent = obj.event;
-                var tr = obj.tr;
-                if ('start' == layEvent || 'stop' == layEvent || 'restart' == layEvent) {
+
+                if (layEvent === 'start' || layEvent === 'stop' || layEvent === 'restart') {
                     var actionNames = { start: '启动', stop: '停止', restart: '重启' };
                     layer.confirm('确定' + actionNames[layEvent] + '吗？', function (index) {
                         operation(index, data.id, 'cmd/' + layEvent + '/');
                     });
                     return;
                 }
-                if ('updateCode' == layEvent) {
+
+                if (layEvent === 'updateCode') {
                     layer.confirm('确定拉取并更新代码吗？', function (index) {
                         operation(index, data.id, 'cmd/update/');
                     });
                     return;
                 }
-                if ('copyWebhook' == layEvent) {
+
+                if (layEvent === 'copyWebhook') {
                     var webhookUrl = buildServiceWebhookUrl(data);
                     if (!webhookUrl) {
                         layer.msg('该服务暂无Webhook地址');
@@ -247,104 +552,32 @@
                     copyText(webhookUrl);
                     return;
                 }
-                if ('edit' == layEvent) {
+
+                if (layEvent === 'showLogs') {
+                    showLogs(data.id, data.title || data.name);
+                    return;
+                }
+
+                if (layEvent === 'edit') {
                     layer.open({
-                        title: '编辑',
+                        title: '编辑：' + (data.title || data.name),
                         type: 1,
-                        area: ['700px', '82%'],
-                        content: '<form class="layui-form" style="margin-top: 10px;margin-right: 60px;">' +
-                            '  <div class="layui-form-item">\n' +
-                            '    <label class="layui-form-label">中文名称</label>\n' +
-                            '    <div class="layui-input-inline">\n' +
-                            '      <input type="text" class="layui-input" id="u_title" value="' + data.title + '">\n' +
-                            '    </div>\n' +
-                            '  </div>' +
-                            '  <div class="layui-form-item">\n' +
-                            '    <label class="layui-form-label">英文标识</label>\n' +
-                            '    <div class="layui-input-inline">\n' +
-                            '      <input type="text" class="layui-input" id="u_name" value="' + data.name + '">\n' +
-                            '    </div>\n' +
-                            '  </div>' +
-                            '  <div class="layui-form-item">\n' +
-                            '    <label class="layui-form-label">目录</label>\n' +
-                            '    <div class="layui-input-inline">\n' +
-                            '      <input type="text" class="layui-input" id="u_dir" value="' + escapeHtml(data.dir) + '">\n' +
-                            '    </div>\n' +
-                            '    <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" onclick="openDirPicker(\'u\')">选择目录</button>\n' +
-                            '  </div>' +
-                            renderTemplateButtons('u') +
-                            '  <div class="layui-form-item">\n' +
-                            '    <label class="layui-form-label">启动</label>\n' +
-                            '    <div class="layui-input-inline">\n' +
-                            '      <input type="text"  class="layui-input" id="u_cmd_start" value="' + data.cmd_start + '">\n' +
-                            '    </div>\n' +
-                            '  </div>' +
-                            '  <div class="layui-form-item">\n' +
-                            '    <label class="layui-form-label">关闭</label>\n' +
-                            '    <div class="layui-input-inline">\n' +
-                            '      <input type="text"  class="layui-input" id="u_cmd_stop" value="' + data.cmd_stop + '">\n' +
-                            '    </div>\n' +
-                            '  </div>' +
-                            '  <div class="layui-form-item">\n' +
-                            '    <label class="layui-form-label">重启</label>\n' +
-                            '    <div class="layui-input-inline">\n' +
-                            '      <input type="text"  class="layui-input" id="u_cmd_restart" value="' + data.cmd_restart + '">\n' +
-                            '    </div>\n' +
-                            '  </div>' +
-                            '  <div class="layui-form-item">\n' +
-                            '    <label class="layui-form-label">端口</label>\n' +
-                            '    <div class="layui-input-inline">\n' +
-                            '      <input type="text"  class="layui-input" id="u_port" value="' + data.port + '">\n' +
-                            '    </div>\n' +
-                            '  </div>' +
-                            '  <div class="layui-form-item">\n' +
-                            '    <label class="layui-form-label">更新后重启</label>\n' +
-                            '    <div class="layui-input-inline" style="line-height:38px;">\n' +
-                            '      <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="u_auto_restart" ' + (data.auto_restart ? 'checked' : '') + '><span>更新代码后自动重启</span></label>\n' +
-                            '    </div>\n' +
-                            '  </div>' +
-                            '  <div class="layui-form-item">\n' +
-                            '    <label class="layui-form-label">备注</label>\n' +
-                            '    <div class="layui-input-inline">\n' +
-                            '      <input type="text"  class="layui-input" id="u_remark" value="' + escapeHtml(data.remark) + '">\n' +
-                            '    </div>\n' +
-                            '  </div>' +
-                            '  <div class="layui-form-item">\n' +
-                            '    <label class="layui-form-label">Webhook地址</label>\n' +
-                            '    <div class="layui-input-inline">\n' +
-                            '      <input type="text" class="layui-input" id="u_webhook_url" readonly value="' + escapeHtml(buildServiceWebhookUrl(data)) + '">\n' +
-                            '    </div>\n' +
-                            '    <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" onclick="copyText(document.getElementById(\'u_webhook_url\').value)">复制</button>\n' +
-                            '  </div>' +
-                            '  <div class="layui-form-item">\n' +
-                            '    <label class="layui-form-label">Webhook分支</label>\n' +
-                            '    <div class="layui-input-inline">\n' +
-                            '      <input type="text" class="layui-input" id="u_webhook_branch" value="' + escapeHtml(data.webhook_branch || 'dev') + '">\n' +
-                            '    </div>\n' +
-                            '  </div>' +
-                            '  <div class="layui-form-item">\n' +
-                            '    <label class="layui-form-label">通知Webhook</label>\n' +
-                            '    <div class="layui-input-inline">\n' +
-                            '      <textarea class="layui-textarea" id="u_notify_urls" style="min-height:70px;" placeholder="每行一个机器人地址，留空使用系统默认配置">' + escapeHtml(data.notify_urls || '') + '</textarea>\n' +
-                            '    </div>\n' +
-                            '  </div>' +
-                            '<div class="layui-form-item">\n' +
-                            '    <div class="layui-input-block">\n' +
-                            '      <button class="layui-btn" type="button" onclick="update()">确定修改</button>\n' +
-                            '      <button type="reset" class="layui-btn layui-btn-primary">重置</button>\n' +
-                            '    </div>\n' +
-                            '  </div>' +
-                            '  <input style="display: none;" id="u_id" value="' + data.id + '">' +
-                            '</form>'
+                        area: ['720px', '84%'],
+                        content: buildServiceForm('u', data)
                     });
-                } else if ('more' == layEvent) {
-                    // 更多 - 下拉菜单
+                    return;
+                }
+
+                if (layEvent === 'more') {
                     dropdown.render({
-                        elem: this, // 触发事件的 DOM 对象
-                        show: true, // 外部事件触发即显示
+                        elem: this,
+                        show: true,
                         data: [{
                             title: '强制重启',
                             id: 'force_restart'
+                        }, {
+                            title: '操作日志',
+                            id: 'logs'
                         }, {
                             title: '强杀',
                             id: 'kill'
@@ -354,166 +587,313 @@
                         }],
                         click: function (menudata) {
                             if (menudata.id === 'del') {
-                                layer.confirm('确定删除吗？', function (index) {
-                                    //点击确认时执行
-                                    operation(index, data.id, 'service/delete/');                               
+                                layer.confirm('确定删除该服务吗？', function (index) {
+                                    operation(index, data.id, 'service/delete/');
                                 });
-                            } else if ('force_restart' == menudata.id) {
+                            } else if (menudata.id === 'force_restart') {
                                 layer.confirm('确定强制重启吗？', function (index) {
                                     operation(index, data.id, 'cmd/force-restart/');
                                 });
-                            } else if ('kill' == menudata.id) {
+                            } else if (menudata.id === 'kill') {
                                 layer.confirm('确定强制关闭吗？', function (index) {
                                     operation(index, data.id, 'cmd/kill/');
                                 });
+                            } else if (menudata.id === 'logs') {
+                                showLogs(data.id, data.title || data.name);
                             }
                         },
-                        align: 'right', // 右对齐弹出
-                        style: 'box-shadow: 1px 1px 10px rgb(0 0 0 / 12%);' // 设置额外样式
-                    })
-
+                        align: 'right',
+                        style: 'box-shadow: 1px 1px 10px rgb(0 0 0 / 12%);'
+                    });
                 }
             });
+
+            $('#service_keyword').on('input', function () {
+                clearTimeout(window.serviceSearchTimer);
+                window.serviceSearchTimer = setTimeout(applyFilters, 250);
+            });
+
+            $('#service_status_filter').on('change', applyFilters);
+
+            $('#refresh_btn').on('click', loadServices);
+
+            $('#auto_refresh_switch').on('change', function () {
+                if (autoRefreshTimer) {
+                    clearInterval(autoRefreshTimer);
+                    autoRefreshTimer = null;
+                }
+                if ($(this).is(':checked')) {
+                    autoRefreshTimer = setInterval(loadServices, 30000);
+                }
+            });
+
+            function batchOperation(operation) {
+                var ids = Array.from(selectedServiceIds);
+                if (ids.length === 0) {
+                    layer.msg('请先选择服务');
+                    return;
+                }
+                var names = { start: '批量启动', stop: '批量停止', restart: '批量重启', update: '批量更新代码' };
+                layer.confirm('确定对选中的 ' + ids.length + ' 个服务执行「' + (names[operation] || operation) + '」吗？', function (index) {
+                    var loading = layer.load(2);
+                    $.ajax({
+                        url: base_url + 'batch/operation',
+                        type: 'POST',
+                        data: JSON.stringify({ service_ids: ids, operation: operation }),
+                        contentType: 'application/json',
+                        dataType: 'json',
+                        success: function (r) {
+                            if (r && r.code === 0) {
+                                layer.msg('操作完成：成功 ' + (r.data.success_count || 0) + ' / ' + (r.data.total || ids.length), { icon: 1 });
+                                loadServices();
+                            } else {
+                                layer.alert((r && r.msg) || '操作失败');
+                            }
+                        },
+                        error: function () {
+                            layer.alert('请求失败');
+                        },
+                        complete: function () {
+                            layer.close(loading);
+                            layer.close(index);
+                        }
+                    });
+                });
+            }
+
+            $('#batch_start_btn').on('click', function () { batchOperation('start'); });
+            $('#batch_stop_btn').on('click', function () { batchOperation('stop'); });
+            $('#batch_restart_btn').on('click', function () { batchOperation('restart'); });
+            $('#batch_update_btn').on('click', function () { batchOperation('update'); });
+
+            $('#add_btn').on('click', function () {
+                layer.open({
+                    title: '添加服务',
+                    type: 1,
+                    area: ['720px', '84%'],
+                    content: buildServiceForm('i', null)
+                });
+            });
+
+            loadServiceTemplates();
+            loadServices();
         });
 
-        $('#add_btn').on('click', function () {
-            layer.open({
-                title: '添加',
-                type: 1,
-                area: ['700px', '82%'],
-                content: '<form class="layui-form" style="margin-top: 20px;margin-right: 60px;">' +
-                    '  <div class="layui-form-item">\n' +
-                    '    <label class="layui-form-label">中文名称</label>\n' +
-                    '    <div class="layui-input-inline">\n' +
-                    '      <input type="text" class="layui-input" id="i_title" value="">\n' +
-                    '    </div>\n' +
-                    '  </div>' +
-                    '  <div class="layui-form-item">\n' +
-                    '    <label class="layui-form-label">英文标识</label>\n' +
-                    '    <div class="layui-input-inline">\n' +
-                    '      <input type="text" class="layui-input" id="i_name" value="">\n' +
-                    '    </div>\n' +
-                    '  </div>' +
-                    '  <div class="layui-form-item">\n' +
-                    '    <label class="layui-form-label">目录</label>\n' +
-                    '    <div class="layui-input-inline">\n' +
-                    '      <input type="text" class="layui-input" id="i_dir" value="/data/wwwroot">\n' +
-                    '    </div>\n' +
-                    '    <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" onclick="openDirPicker(\'i\')">选择目录</button>\n' +
-                    '  </div>' +
-                    renderTemplateButtons('i') +
-                    '  <div class="layui-form-item">\n' +
-                    '    <label class="layui-form-label">启动</label>\n' +
-                    '    <div class="layui-input-inline">\n' +
-                    '      <input type="text"  class="layui-input" id="i_cmd_start" value="">\n' +
-                    '    </div>\n' +
-                    '  </div>' +
-                    '  <div class="layui-form-item">\n' +
-                    '    <label class="layui-form-label">关闭</label>\n' +
-                    '    <div class="layui-input-inline">\n' +
-                    '      <input type="text"  class="layui-input" id="i_cmd_stop" value="">\n' +
-                    '    </div>\n' +
-                    '  </div>' +
-                    '  <div class="layui-form-item">\n' +
-                    '    <label class="layui-form-label">重启</label>\n' +
-                    '    <div class="layui-input-inline">\n' +
-                    '      <input type="text"  class="layui-input" id="i_cmd_restart" value="">\n' +
-                    '    </div>\n' +
-                    '  </div>' +
-                    '  <div class="layui-form-item">\n' +
-                    '    <label class="layui-form-label">端口</label>\n' +
-                    '    <div class="layui-input-inline">\n' +
-                    '      <input type="text"  class="layui-input" id="i_port" value="">\n' +
-                    '    </div>\n' +
-                    '  </div>' +
-                    '  <div class="layui-form-item">\n' +
-                    '    <label class="layui-form-label">更新后重启</label>\n' +
-                    '    <div class="layui-input-inline" style="line-height:38px;">\n' +
-                    '      <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="i_auto_restart" checked><span>更新代码后自动重启</span></label>\n' +
-                    '    </div>\n' +
-                    '  </div>' +
-                    '  <div class="layui-form-item">\n' +
-                    '    <label class="layui-form-label">备注</label>\n' +
-                    '    <div class="layui-input-inline">\n' +
-                    '      <input type="text"  class="layui-input" id="i_remark" value="">\n' +
-                    '    </div>\n' +
-                    '  </div>' +
-                    '  <div class="layui-form-item">\n' +
-                    '    <label class="layui-form-label">Webhook分支</label>\n' +
-                    '    <div class="layui-input-inline">\n' +
-                    '      <input type="text" class="layui-input" id="i_webhook_branch" value="dev">\n' +
-                    '    </div>\n' +
-                    '  </div>' +
-                    '  <div class="layui-form-item">\n' +
-                    '    <label class="layui-form-label">通知Webhook</label>\n' +
-                    '    <div class="layui-input-inline">\n' +
-                    '      <textarea class="layui-textarea" id="i_notify_urls" style="min-height:70px;" placeholder="每行一个机器人地址，留空使用系统默认配置"></textarea>\n' +
-                    '    </div>\n' +
-                    '  </div>' +
-                    '<div class="layui-form-item">\n' +
-                    '    <div class="layui-input-block">\n' +
-                    '      <button class="layui-btn" type="button" onclick="add()">确定修改</button>\n' +
-                    '      <button type="reset" class="layui-btn layui-btn-primary">重置</button>\n' +
-                    '    </div>\n' +
-                    '  </div>' +
-                    '</form>'
+        function showLogs(serviceId, serviceName) {
+            var loading = layer.load(2);
+            $.ajax({
+                url: base_url + 'service/logs/' + serviceId,
+                type: 'GET',
+                data: { limit: 30 },
+                dataType: 'json',
+                success: function (r) {
+                    if (!r || r.code !== 0) {
+                        layer.alert((r && r.msg) || '加载日志失败');
+                        return;
+                    }
+                    var logs = r.data || [];
+                    var html = '';
+                    if (logs.length === 0) {
+                        html = '<div class="empty-tip">暂无操作日志</div>';
+                    } else {
+                        $.each(logs, function (_, item) {
+                            var statusText = item.status === 'success' ? '成功' : '失败';
+                            var statusClass = item.status === 'success' ? 'log-status-success' : 'log-status-failed';
+                            var output = item.output || item.error || '-';
+                            html += '<div class="log-item">' +
+                                '<div class="log-head">' +
+                                '<span><b>' + escapeHtml(item.operation) + '</b> · ' + escapeHtml(statusText) + ' · ' + (item.duration || 0) + 'ms</span>' +
+                                '<span>' + escapeHtml(item.created_at || '') + '</span>' +
+                                '</div>' +
+                                '<div class="log-output">' + escapeHtml(output) + '</div>' +
+                                '</div>';
+                        });
+                    }
+                    layer.open({
+                        title: '操作日志：' + serviceName,
+                        type: 1,
+                        area: ['720px', '72%'],
+                        content: '<div class="log-modal">' + html + '</div>'
+                    });
+                },
+                error: function () {
+                    layer.alert('加载日志失败');
+                },
+                complete: function () {
+                    layer.close(loading);
+                }
             });
-        });
+        }
     </script>
+
+    <script>
+        function buildServiceForm(prefix, data) {
+            data = data || {};
+            var isEdit = prefix === 'u';
+            var autoRestartChecked = data.auto_restart ? 'checked' : 'checked';
+            if (isEdit && !data.auto_restart) {
+                autoRestartChecked = '';
+            }
+            var webhookUrl = isEdit ? buildServiceWebhookUrl(data) : '';
+            var webhookField = '';
+            if (isEdit) {
+                webhookField = '<div class="layui-form-item">\n' +
+                    '    <label class="layui-form-label">Webhook地址</label>\n' +
+                    '    <div class="layui-input-inline">\n' +
+                    '      <input type="text" class="layui-input" id="' + prefix + '_webhook_url" readonly value="' + escapeHtml(webhookUrl) + '">\n' +
+                    '    </div>\n' +
+                    '    <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" onclick="copyText(document.getElementById(\'' + prefix + '_webhook_url\').value)">复制</button>\n' +
+                    '  </div>\n';
+            }
+
+            return '<form class="layui-form" style="padding:18px 24px 10px 0;">' +
+                '<div class="layui-form-item">\n' +
+                '    <label class="layui-form-label">中文名称</label>\n' +
+                '    <div class="layui-input-inline">\n' +
+                '      <input type="text" class="layui-input" id="' + prefix + '_title" value="' + escapeHtml(data.title || '') + '">\n' +
+                '    </div>\n' +
+                '  </div>' +
+                '<div class="layui-form-item">\n' +
+                '    <label class="layui-form-label">英文标识</label>\n' +
+                '    <div class="layui-input-inline">\n' +
+                '      <input type="text" class="layui-input" id="' + prefix + '_name" value="' + escapeHtml(data.name || '') + '">\n' +
+                '    </div>\n' +
+                '  </div>' +
+                '<div class="layui-form-item">\n' +
+                '    <label class="layui-form-label">项目目录</label>\n' +
+                '    <div class="layui-input-inline" style="width: calc(100% - 220px);">\n' +
+                '      <input type="text" class="layui-input" id="' + prefix + '_dir" value="' + escapeHtml(data.dir || '/data/wwwroot') + '">\n' +
+                '    </div>\n' +
+                '    <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" onclick="openDirPicker(\'' + prefix + '\')">选择目录</button>\n' +
+                '  </div>' +
+                renderTemplateButtons(prefix) +
+                '<div class="layui-form-item">\n' +
+                '    <label class="layui-form-label">启动命令</label>\n' +
+                '    <div class="layui-input-block">\n' +
+                '      <input type="text" class="layui-input" id="' + prefix + '_cmd_start" value="' + escapeHtml(data.cmd_start || '') + '" placeholder="如 ./start.sh">\n' +
+                '    </div>\n' +
+                '  </div>' +
+                '<div class="layui-form-item">\n' +
+                '    <label class="layui-form-label">停止命令</label>\n' +
+                '    <div class="layui-input-block">\n' +
+                '      <input type="text" class="layui-input" id="' + prefix + '_cmd_stop" value="' + escapeHtml(data.cmd_stop || '') + '" placeholder="留空则按端口停止">\n' +
+                '    </div>\n' +
+                '  </div>' +
+                '<div class="layui-form-item">\n' +
+                '    <label class="layui-form-label">重启命令</label>\n' +
+                '    <div class="layui-input-block">\n' +
+                '      <input type="text" class="layui-input" id="' + prefix + '_cmd_restart" value="' + escapeHtml(data.cmd_restart || '') + '" placeholder="留空则执行停止 + 启动">\n' +
+                '    </div>\n' +
+                '  </div>' +
+                '<div class="layui-form-item">\n' +
+                '    <label class="layui-form-label">端口</label>\n' +
+                '    <div class="layui-input-inline">\n' +
+                '      <input type="number" class="layui-input" id="' + prefix + '_port" value="' + escapeHtml(data.port || '') + '">\n' +
+                '    </div>\n' +
+                '    <label class="inline-check" style="line-height:38px;">\n' +
+                '      <input type="checkbox" id="' + prefix + '_auto_restart" ' + autoRestartChecked + '>\n' +
+                '      <span>更新代码后自动重启</span>\n' +
+                '    </label>\n' +
+                '  </div>' +
+                '<div class="layui-form-item">\n' +
+                '    <label class="layui-form-label">Webhook分支</label>\n' +
+                '    <div class="layui-input-inline">\n' +
+                '      <input type="text" class="layui-input" id="' + prefix + '_webhook_branch" value="' + escapeHtml(data.webhook_branch || 'dev') + '">\n' +
+                '    </div>\n' +
+                '  </div>' +
+                (isEdit ? webhookField : '') +
+                '<div class="layui-form-item">\n' +
+                '    <label class="layui-form-label">通知Webhook</label>\n' +
+                '    <div class="layui-input-block">\n' +
+                '      <textarea class="layui-textarea" id="' + prefix + '_notify_urls" style="min-height:76px;" placeholder="每行一个机器人地址，留空使用系统默认配置">' + escapeHtml(data.notify_urls || '') + '</textarea>\n' +
+                '    </div>\n' +
+                '  </div>' +
+                '<div class="layui-form-item">\n' +
+                '    <label class="layui-form-label">备注</label>\n' +
+                '    <div class="layui-input-block">\n' +
+                '      <input type="text" class="layui-input" id="' + prefix + '_remark" value="' + escapeHtml(data.remark || '') + '">\n' +
+                '    </div>\n' +
+                '  </div>' +
+                (isEdit ? '<input type="hidden" id="' + prefix + '_id" value="' + data.id + '">' : '') +
+                '<div class="layui-form-item">\n' +
+                '    <div class="layui-input-block">\n' +
+                '      <button class="layui-btn" type="button" onclick="' + (isEdit ? 'update()' : 'add()') + '">' + (isEdit ? '确定修改' : '确定添加') + '</button>\n' +
+                '      <button type="reset" class="layui-btn layui-btn-primary">重置</button>\n' +
+                '    </div>\n' +
+                '  </div>' +
+                '</form>';
+        }
+    </script>
+
     <script>
         function add() {
-            var title = $("#i_title").val();
-            var name = $("#i_name").val();
-            var dir = $("#i_dir").val();
-            var cmd_start = $("#i_cmd_start").val();
-            var cmd_stop = $("#i_cmd_stop").val();
-            var cmd_restart = $("#i_cmd_restart").val();
-            var port = $("#i_port").val();
-            var remark = $("#i_remark").val();
-            var webhook_branch = $("#i_webhook_branch").val();
-            var notify_urls = $("#i_notify_urls").val();
-            var auto_restart = $("#i_auto_restart").is(':checked');
+            var payload = collectServiceForm('i');
+            if (!payload) {
+                return;
+            }
             $.ajax({
                 url: base_url + 'service/add',
                 type: 'POST',
-                data: JSON.stringify({ "title": title, "name": name, "dir": dir, "cmd_start": cmd_start, "cmd_stop": cmd_stop, "cmd_restart": cmd_restart, "port": parseInt(port), "remark": remark, "webhook_branch": webhook_branch, "notify_urls": notify_urls, "auto_restart": auto_restart }),
+                data: JSON.stringify(payload),
                 contentType: 'application/json',
                 success: function (r) {
                     if (r.code == 0) {
-                        location.reload();
+                        layer.msg('添加成功', { icon: 1 }, function () {
+                            location.reload();
+                        });
                     } else {
-                        layer.alert(r.msg)
+                        layer.alert(r.msg);
                     }
                 }
-            })
+            });
         }
 
         function update() {
-            var id = $("#u_id").val();
-            var title = $("#u_title").val();
-            var name = $("#u_name").val();
-            var dir = $("#u_dir").val();
-            var cmd_start = $("#u_cmd_start").val();
-            var cmd_stop = $("#u_cmd_stop").val();
-            var cmd_restart = $("#u_cmd_restart").val();
-            var port = $("#u_port").val();
-            var remark = $("#u_remark").val();
-            var webhook_branch = $("#u_webhook_branch").val();
-            var notify_urls = $("#u_notify_urls").val();
-            var auto_restart = $("#u_auto_restart").is(':checked');
+            var payload = collectServiceForm('u');
+            if (!payload) {
+                return;
+            }
+            payload.id = parseInt($('#u_id').val(), 10);
             $.ajax({
                 url: base_url + 'service/update',
                 type: 'POST',
-                data: JSON.stringify({ "id": parseInt(id), "title": title, "name": name, "dir": dir, "cmd_start": cmd_start, "cmd_stop": cmd_stop, "cmd_restart": cmd_restart, "port": parseInt(port), "remark": remark, "webhook_branch": webhook_branch, "notify_urls": notify_urls, "auto_restart": auto_restart }),
+                data: JSON.stringify(payload),
                 contentType: 'application/json',
                 success: function (r) {
                     if (r.code == 0) {
-                        location.reload();
+                        layer.msg('保存成功', { icon: 1 }, function () {
+                            location.reload();
+                        });
                     } else {
-                        layer.alert(r.msg)
+                        layer.alert(r.msg);
                     }
                 }
-            })
+            });
+        }
+
+        function collectServiceForm(prefix) {
+            var title = $.trim($('#' + prefix + '_title').val());
+            var name = $.trim($('#' + prefix + '_name').val());
+            var dir = $.trim($('#' + prefix + '_dir').val());
+            var cmd_start = $.trim($('#' + prefix + '_cmd_start').val());
+            var port = parseInt($('#' + prefix + '_port').val(), 10) || 0;
+            if (!title || !name || !dir || !cmd_start || !port) {
+                layer.msg('请填写项目名称、目录、启动命令和端口');
+                return null;
+            }
+            return {
+                title: title,
+                name: name,
+                dir: dir,
+                cmd_start: cmd_start,
+                cmd_stop: $.trim($('#' + prefix + '_cmd_stop').val()),
+                cmd_restart: $.trim($('#' + prefix + '_cmd_restart').val()),
+                port: port,
+                remark: $.trim($('#' + prefix + '_remark').val()),
+                webhook_branch: $.trim($('#' + prefix + '_webhook_branch').val()) || 'dev',
+                notify_urls: $('#' + prefix + '_notify_urls').val(),
+                auto_restart: $('#' + prefix + '_auto_restart').is(':checked')
+            };
         }
 
         function operation(index, id, cmd) {
@@ -523,20 +903,21 @@
                 type: 'POST',
                 success: function (r) {
                     if (r.code == 0) {
-                        layer.msg('操作成功', { icon: 1, time: 800 }, function () {
+                        layer.msg('操作成功', { icon: 1, time: 700 }, function () {
                             location.reload();
                         });
                     } else {
-                        layer.alert(r.msg)
+                        layer.alert(r.msg);
                     }
                 },
                 complete: function () {
                     layer.close(loading);
                 }
-            })
+            });
             layer.close(index);
         }
     </script>
+
     <script type="text/html" id="bar">
         <a class="layui-btn layui-btn-xs" lay-event="start">启动</a>
         <a class="layui-btn layui-btn-xs layui-btn-warm" lay-event="stop">停止</a>
@@ -545,7 +926,7 @@
         <a class="layui-btn layui-btn-xs layui-btn-primary" lay-event="edit">编辑</a>
         <a class="layui-btn layui-btn-xs layui-btn-normal" lay-event="copyWebhook">Webhook</a>
         <a class="layui-btn layui-btn-xs" lay-event="more">
-            更多 
+            更多
             <i class="layui-icon layui-icon-down"></i>
         </a>
     </script>

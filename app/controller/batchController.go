@@ -24,7 +24,7 @@ func NewBatchController() *BatchController {
 // BatchOperationRequest 批量操作请求
 type BatchOperationRequest struct {
 	ServiceIds []int64 `json:"service_ids" binding:"required"`
-	Operation  string  `json:"operation" binding:"required,oneof=start stop restart force_restart kill"`
+	Operation  string  `json:"operation" binding:"required,oneof=start stop restart force_restart kill update"`
 }
 
 // BatchOperation 批量操作服务
