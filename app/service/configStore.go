@@ -53,6 +53,7 @@ func EnsureRuntimeSchema(db *gorm.DB) error {
 		{"WebhookToken", "webhook_token"},
 		{"WebhookBranch", "webhook_branch"},
 		{"NotifyUrls", "notify_urls"},
+		{"NotifyEnabled", "notify_enabled"},
 		{"PreRestartCmd", "pre_restart_cmd"},
 	}
 	for _, col := range columns {

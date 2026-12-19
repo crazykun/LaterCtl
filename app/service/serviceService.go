@@ -32,6 +32,9 @@ func (s *ServiceService) CreateService(ctx context.Context, service *model.Servi
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 
+	// 自动识别项目命令；Go 项目自动生成 start.sh
+	applyDetectedProjectCommands(service, false)
+
 	// 验证服务数据
 	if err := service.Validate(); err != nil {
 		return common.WrapError(common.ErrCodeInvalidParam, "服务数据验证失败", err)
@@ -50,8 +53,8 @@ func (s *ServiceService) CreateService(ctx context.Context, service *model.Servi
 	service.NotifyUrls = strings.TrimSpace(service.NotifyUrls)
 	service.PreRestartCmd = strings.TrimSpace(service.PreRestartCmd)
 
-	// 检查端口是否已被占用
-	if err := s.checkPortAvailable(service.Port, 0); err != nil {
+	// 检查端口是否已被占用（PHP-FPM 等无命令项目允许留空或共用端口）
+	if err := s.checkPortAvailable(service, 0); err != nil {
 		return err
 	}
 
@@ -59,9 +62,10 @@ func (s *ServiceService) CreateService(ctx context.Context, service *model.Servi
 	if err := s.checkNameAvailable(service.Name, 0); err != nil {
 		return err
 	}
-
-	// 自动识别项目命令；Go 项目自动生成 start.sh
-	applyDetectedProjectCommands(service, false)
+	if service.NotifyEnabled == nil {
+		enabled := true
+		service.NotifyEnabled = &enabled
+	}
 
 	// 创建服务
 	if err := s.db.WithContext(ctx).Create(service).Error; err != nil {
@@ -80,15 +84,16 @@ func (s *ServiceService) UpdateService(ctx context.Context, service *model.Servi
 		return common.NewBusinessError(common.ErrCodeInvalidParam, "无效的服务ID")
 	}
 
-	// 验证服务数据
-	if err := service.Validate(); err != nil {
-		return common.WrapError(common.ErrCodeInvalidParam, "服务数据验证失败", err)
-	}
 	// 更新时仅在三个命令都为空时自动识别，避免覆盖已有配置
 	if strings.TrimSpace(service.CmdStart) == "" &&
 		strings.TrimSpace(service.CmdStop) == "" &&
 		strings.TrimSpace(service.CmdRestart) == "" {
 		applyDetectedProjectCommands(service, false)
+	}
+
+	// 验证服务数据
+	if err := service.Validate(); err != nil {
+		return common.WrapError(common.ErrCodeInvalidParam, "服务数据验证失败", err)
 	}
 
 	// 检查服务是否存在
@@ -100,8 +105,8 @@ func (s *ServiceService) UpdateService(ctx context.Context, service *model.Servi
 		return common.WrapError(common.ErrCodeDatabaseError, "查询服务失败", err)
 	}
 
-	// 检查端口是否被其他服务占用
-	if err := s.checkPortAvailable(service.Port, service.Id); err != nil {
+	// 检查端口是否被其他服务占用（PHP-FPM 等无命令项目允许留空或共用端口）
+	if err := s.checkPortAvailable(service, service.Id); err != nil {
 		return err
 	}
 
@@ -121,6 +126,14 @@ func (s *ServiceService) UpdateService(ctx context.Context, service *model.Servi
 		}
 		service.WebhookToken = token
 	}
+	notifyEnabled := true
+	if existing.NotifyEnabled != nil {
+		notifyEnabled = *existing.NotifyEnabled
+	}
+	if service.NotifyEnabled != nil {
+		notifyEnabled = *service.NotifyEnabled
+	}
+	service.NotifyEnabled = &notifyEnabled
 	service.NotifyUrls = strings.TrimSpace(service.NotifyUrls)
 	service.PreRestartCmd = strings.TrimSpace(service.PreRestartCmd)
 
@@ -131,7 +144,9 @@ func (s *ServiceService) UpdateService(ctx context.Context, service *model.Servi
 	// 确保布尔值和可清空的字段也能更新
 	if err := s.db.WithContext(ctx).Model(&existing).Updates(map[string]interface{}{
 		"title":            service.Title,
+		"port":             service.Port,
 		"auto_restart":     service.AutoRestart,
+		"notify_enabled":   notifyEnabled,
 		"webhook_token":    service.WebhookToken,
 		"webhook_branch":   strings.TrimSpace(service.WebhookBranch),
 		"notify_urls":      service.NotifyUrls,
@@ -223,16 +238,21 @@ func (s *ServiceService) DeleteService(ctx context.Context, id int64) error {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 
-	// 检查服务是否存在
-	service, err := s.GetServiceById(ctx, id)
-	if err != nil {
-		return err
+	// 在同一把锁内直接查询，避免再次调用 GetServiceById 触发读写锁重入死锁
+	var service model.ServiceModel
+	if err := s.db.WithContext(ctx).First(&service, id).Error; err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return common.ErrServiceNotFound
+		}
+		return common.WrapError(common.ErrCodeDatabaseError, "查询服务失败", err)
 	}
 
-	// 检查服务是否正在运行
-	port := strconv.Itoa(int(service.Port))
-	if isRunning, _ := utils.IsPortInUse(port); isRunning {
-		return common.NewBusinessError(common.ErrCodeServiceRunning, "无法删除正在运行的服务，请先停止服务")
+	// 检查服务是否正在运行（无命令项目不管理进程，跳过端口占用拦截）
+	if !service.IsCommandless() {
+		port := strconv.Itoa(int(service.Port))
+		if isRunning, _ := utils.IsPortInUse(port); isRunning {
+			return common.NewBusinessError(common.ErrCodeServiceRunning, "无法删除正在运行的服务，请先停止服务")
+		}
 	}
 
 	// 删除服务
@@ -333,19 +353,33 @@ func (s *ServiceService) GetAllServicesWithStatus(ctx context.Context) ([]model.
 	return serviceStatuses, nil
 }
 
+// isPortConflict 判断端口是否冲突：无命令项目（PHP-FPM）之间允许共用端口（如 80）
+func isPortConflict(candidate, existing *model.ServiceModel) bool {
+	if candidate.Port <= 0 {
+		return false
+	}
+	return !(candidate.IsCommandless() && existing.IsCommandless())
+}
+
 // checkPortAvailable 检查端口是否可用
-func (s *ServiceService) checkPortAvailable(port int64, excludeId int64) error {
-	var existing model.ServiceModel
-	query := s.db.Where("port = ?", port)
+func (s *ServiceService) checkPortAvailable(service *model.ServiceModel, excludeId int64) error {
+	if service == nil || service.Port <= 0 {
+		return nil
+	}
+	var existing []model.ServiceModel
+	query := s.db.Where("port = ?", service.Port)
 	if excludeId > 0 {
 		query = query.Where("id != ?", excludeId)
 	}
 
-	if err := query.First(&existing).Error; err == nil {
-		return common.NewBusinessError(common.ErrCodePortInUse,
-			fmt.Sprintf("端口 %d 已被服务 '%s' 占用", port, existing.Name))
-	} else if err != gorm.ErrRecordNotFound {
+	if err := query.Find(&existing).Error; err != nil {
 		return common.WrapError(common.ErrCodeDatabaseError, "检查端口占用失败", err)
+	}
+	for i := range existing {
+		if isPortConflict(service, &existing[i]) {
+			return common.NewBusinessError(common.ErrCodePortInUse,
+				fmt.Sprintf("端口 %d 已被服务 '%s' 占用", service.Port, existing[i].Name))
+		}
 	}
 
 	return nil
