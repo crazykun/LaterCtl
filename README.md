@@ -84,7 +84,7 @@ chmod +x restart.sh
 
 - **基础配置**：应用名称、运行模式、版本、运行环境、监听地址与端口、读 / 写 / 空闲超时（监听地址、端口、运行模式需重启生效；局域网访问可将监听地址设为 `0.0.0.0`）
 - **数据库配置**：主机、端口、用户名、密码、数据库名；密码不回显，留空表示保持不变，可勾选「清空密码」；修改后需重启生效
-- **默认机器人通知**：启用开关、默认机器人地址（飞书 / 钉钉 / 企业微信，自动识别渠道）、服务管理访问地址、CI 地址模板、消息模板、发送超时，支持「发送测试消息」；单个项目配置的通知地址优先于这里的默认地址
+- **默认机器人通知**：启用开关、消息标题模板、默认机器人地址（飞书 / 钉钉 / 企业微信，自动识别渠道）、服务管理访问地址、CI 地址模板、消息模板、发送超时，支持「发送测试消息」；单个项目配置的通知地址优先于这里的默认地址；标题模板和消息模板留空时会自动填充并展示默认模板，方便直接修改
 - **通用启动脚本模板**：维护模板名称、启动 / 关闭 / 重启命令；添加或编辑服务时可点击「快速模板」一键填充
 - **项目目录选择**：添加 / 编辑服务时可点击「选择目录」浏览服务器目录（默认根目录 `/data/wwwroot`），目录项会标记是否为 Git 仓库
 - **项目 Webhook**：每个服务自动生成独立 Webhook 令牌与地址，支持复制；可配置允许分支与项目级通知机器人地址
@@ -178,7 +178,8 @@ notify:
     - "https://open.feishu.cn/open-apis/bot/v2/hook/xxx"
     - "https://oapi.dingtalk.com/robot/send?access_token=xxx"
     - "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=xxx"
-  template: "" # 留空使用内置默认模板
+  title_template: "" # 消息标题模板，留空使用默认：<服务名称> 更新成功/失败
+  template: "" # 消息模板，留空使用内置默认模板
   ci_url_template: "" # CI 地址模板，如 https://github.com/{{.ProjectPath}}/actions
   console_url: "" # 服务管理访问地址，如 http://10.31.4.1:10000/；留空时自动使用触发请求的访问地址
   timeout: 5s
@@ -190,14 +191,14 @@ notify:
 - **钉钉**：`oapi.dingtalk.com/robot/send` → Markdown 消息，成功 `✅` / 失败 `❌` 标题（如开启关键词校验，请在模板中包含关键词）
 - **企业微信**：`qyapi.weixin.qq.com/cgi-bin/webhook/send` → Markdown 消息，绿色 / 橙红色标题
 
-默认标题：`<服务名称> 更新成功` / `<服务名称> 更新失败`（无服务名时为「服务更新成功 / 失败」）。
+默认标题：`<服务名称> 更新成功` / `<服务名称> 更新失败`（无服务名时为「服务更新成功 / 失败」），可通过 `/settings` 的「消息标题模板」自定义，支持与消息模板相同的变量。
 
-默认消息包含：**服务名称**（可点击跳转项目地址）、**服务管理**（点击「链接」跳转到 LaterCtl 并定位到当前服务）、**端口**、**发版说明**（最近两条提交说明）、**更新人**（最新 Git 提交人）、操作、发布状态和时间。
+默认消息包含：**项目**（可点击跳转项目地址）与端口、**操作人**（最新 Git 提交人）、**变更内容**（发版说明）、**操作**与**发布状态**、时间、**服务管理**链接。
 
-- **服务名称链接**：Webhook payload 的 `project.web_url` / `repository.html_url`
+- **项目链接**：Webhook payload 的 `project.web_url` / `repository.html_url`
 - **服务管理链接**：使用配置的 `notify.console_url`；留空时自动使用触发请求的访问地址（如 `http://10.31.4.1:10000/`），并附带 `?service_id=<id>`，打开控制台后自动按当前服务过滤定位
-- **更新人**：Webhook 执行 `git pull` 后通过 `git log -1 --pretty=format:%an` 获取的最新提交人
-- **发版说明**：Webhook 执行 `git pull` 后通过 `git log -n 2 --pretty=format:%s` 获取最近两条提交说明并用「；」拼接，merge 提交时也能看到上一次实际提交日志
+- **操作人**：Webhook 执行 `git pull` 后通过 `git log -1 --pretty=format:%an` 获取的最新提交人
+- **变更内容**：普通提交取最新提交说明；merge 提交会提取合入分支及该分支实际变更提交，格式如 `接口参数防注入（feature/daily_20261202_订阅会员1.2）`
 
 消息模板使用 Go `text/template` 语法，可用变量：`ServiceId`、`ServiceName`、`Port`、`ProjectPath`、`ProjectUrl`、`ConsoleUrl`、`ReleaseNotes`、`CommitAuthor`、`Ref`、`Branch`、`CommitSha`、`CommitShort`、`TaskId`、`TaskUrl`、`Action`、`ActionText`、`Status`、`StatusText`、`Updated`、`Error`、`Output`、`CommandOutput`、`Time`。示例：
 
@@ -206,16 +207,16 @@ notify:
   enabled: true
   urls:
     - "https://open.feishu.cn/open-apis/bot/v2/hook/xxx"
+  title_template: "{{if .ServiceName}}{{.ServiceName}} 更新{{else}}服务更新{{end}}{{if eq .Status \"failed\"}}失败{{else}}成功{{end}}"
   console_url: "http://10.31.4.1:10000/"
   template: |
-    服务: {{if .ProjectUrl}}[{{.ServiceName}}]({{.ProjectUrl}}){{else}}{{.ServiceName}}{{end}}
-    服务管理: {{if .ConsoleUrl}}[链接]({{.ConsoleUrl}}){{else}}无{{end}}
-    端口: {{.Port}}
-    发版说明: {{if .ReleaseNotes}}{{.ReleaseNotes}}{{else}}无{{end}}
-    更新人: {{.CommitAuthor}}
-    操作: {{.ActionText}}
-    发布状态: {{.StatusText}}
-    时间: {{.Time}}
+    📦 **项目**：{{if .ProjectUrl}}[{{.ServiceName}}]({{.ProjectUrl}}){{else}}{{.ServiceName}}{{end}} · 端口 {{.Port}}
+    👤 **操作人**：{{if .CommitAuthor}}{{.CommitAuthor}}{{else}}-{{end}}
+    📄 **变更内容**：{{if .ReleaseNotes}}{{.ReleaseNotes}}{{else}}无{{end}}
+    ⚙️ **操作**：{{.ActionText}}
+    {{if eq .Status "failed"}}❌{{else}}✅{{end}} **发布状态**：{{.StatusText}}
+    🕒 **时间**：{{.Time}}
+    🔗 **服务管理**：{{if .ConsoleUrl}}[打开控制台]({{.ConsoleUrl}}){{else}}无{{end}}
 ```
 
 更新成功和失败（拉取代码失败、重启 / 启动失败）都会发送通知；分支不匹配、重复推送等忽略事件不发送。
@@ -334,6 +335,7 @@ database:
 notify:
   enabled: false
   urls: []
+  title_template: ""
   template: ""
   ci_url_template: ""
   console_url: ""

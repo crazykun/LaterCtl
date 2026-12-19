@@ -17,6 +17,7 @@ func TestBuildNotifyConfig(t *testing.T) {
 			"",
 			"https://oapi.dingtalk.com/robot/send?access_token=xyz",
 		},
+		TitleTemplate:  " {{.ServiceName}} 发布{{.StatusText}} ",
 		Template:       " 服务={{.ServiceName}} ",
 		CIURLTemplate:  " https://github.com/{{.ProjectPath}}/actions ",
 		ConsoleURL:     " http://10.31.4.1:10000/ ",
@@ -31,6 +32,9 @@ func TestBuildNotifyConfig(t *testing.T) {
 	}
 	if cfg.Template != "服务={{.ServiceName}}" {
 		t.Fatalf("template = %q", cfg.Template)
+	}
+	if cfg.TitleTemplate != "{{.ServiceName}} 发布{{.StatusText}}" {
+		t.Fatalf("title_template = %q", cfg.TitleTemplate)
 	}
 	if cfg.CIURLTemplate != "https://github.com/{{.ProjectPath}}/actions" {
 		t.Fatalf("ci_url_template = %q", cfg.CIURLTemplate)
@@ -66,6 +70,12 @@ func TestBuildNotifyConfig(t *testing.T) {
 	_, err = buildNotifyConfig(&SaveNotifySettingsRequest{ConsoleURL: "ftp://10.31.4.1:10000"})
 	if err == nil || !strings.Contains(err.Error(), "服务管理地址") {
 		t.Fatalf("expected console url validation error, got %v", err)
+	}
+	if _, err := buildNotifyConfig(&SaveNotifySettingsRequest{TitleTemplate: "{{.ServiceName"}); err == nil || !strings.Contains(err.Error(), "标题模板格式错误") {
+		t.Fatalf("expected title template parse error, got %v", err)
+	}
+	if _, err := buildNotifyConfig(&SaveNotifySettingsRequest{Template: "{{.ServiceName"}); err == nil || !strings.Contains(err.Error(), "消息模板格式错误") {
+		t.Fatalf("expected message template parse error, got %v", err)
 	}
 }
 
