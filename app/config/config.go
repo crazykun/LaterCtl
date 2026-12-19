@@ -92,6 +92,7 @@ type NotifyConfig struct {
 	URLs          []string      `mapstructure:"urls"`
 	Template      string        `mapstructure:"template"`
 	CIURLTemplate string        `mapstructure:"ci_url_template"`
+	ConsoleURL    string        `mapstructure:"console_url"`
 	Timeout       time.Duration `mapstructure:"timeout"`
 }
 
@@ -293,6 +294,7 @@ func setDefaults() {
 	viper.SetDefault("notify.urls", []string{})
 	viper.SetDefault("notify.template", "")
 	viper.SetDefault("notify.ci_url_template", "")
+	viper.SetDefault("notify.console_url", "")
 	viper.SetDefault("notify.timeout", "5s")
 }
 
@@ -424,6 +426,7 @@ notify:
   urls: []
   template: ""
   ci_url_template: ""
+  console_url: ""
   timeout: "5s"
 
 service_templates:

@@ -7,9 +7,28 @@ import (
 	"later_ctl/app/service"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
+
+// requestBaseURL 从当前请求推导服务管理访问地址，优先使用反向代理透传的协议
+func requestBaseURL(c *gin.Context) string {
+	if c == nil || c.Request == nil || c.Request.Host == "" {
+		return ""
+	}
+	scheme := "http"
+	if c.Request.TLS != nil {
+		scheme = "https"
+	}
+	if proto := strings.TrimSpace(c.GetHeader("X-Forwarded-Proto")); proto != "" {
+		proto = strings.ToLower(strings.TrimSpace(strings.Split(proto, ",")[0]))
+		if proto == "http" || proto == "https" {
+			scheme = proto
+		}
+	}
+	return scheme + "://" + c.Request.Host
+}
 
 const maxWebhookBodySize = 10 << 20 // 10MB
 
@@ -52,7 +71,9 @@ func (w *WebhookController) Service(c *gin.Context) {
 		GitHubSignature: c.GetHeader("X-Hub-Signature-256"),
 	}
 
-	result, err := w.webhookService.HandleServiceWebhook(c.Request.Context(), serviceId, token, headers, body)
+	result, err := w.webhookService.HandleServiceWebhook(
+		service.WithConsoleBaseURL(c.Request.Context(), requestBaseURL(c)),
+		serviceId, token, headers, body)
 	if err != nil {
 		webhookError(c, err)
 		return
@@ -74,7 +95,9 @@ func (w *WebhookController) Test(c *gin.Context) {
 		return
 	}
 
-	result, err := w.webhookService.TestServiceWebhook(c.Request.Context(), serviceId, token)
+	result, err := w.webhookService.TestServiceWebhook(
+		service.WithConsoleBaseURL(c.Request.Context(), requestBaseURL(c)),
+		serviceId, token)
 	if err != nil {
 		webhookError(c, err)
 		return

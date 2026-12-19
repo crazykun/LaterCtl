@@ -149,8 +149,12 @@ func TestPullProject(t *testing.T) {
 		t.Fatalf("file content = %q, want v2", string(data))
 	}
 
-	releaseNotes := svc.lastCommitMessage(ctx, work)
-	if releaseNotes != "update" {
-		t.Fatalf("lastCommitMessage = %q, want update", releaseNotes)
+	releaseNotes := svc.recentCommitMessages(ctx, work, 2)
+	if releaseNotes != "update；init" {
+		t.Fatalf("recentCommitMessages = %q, want update；init", releaseNotes)
+	}
+	author := svc.lastCommitAuthor(ctx, work)
+	if author != "test" {
+		t.Fatalf("lastCommitAuthor = %q, want test", author)
 	}
 }

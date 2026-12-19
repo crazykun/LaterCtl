@@ -19,6 +19,7 @@ func TestBuildNotifyConfig(t *testing.T) {
 		},
 		Template:       " 服务={{.ServiceName}} ",
 		CIURLTemplate:  " https://github.com/{{.ProjectPath}}/actions ",
+		ConsoleURL:     " http://10.31.4.1:10000/ ",
 		TimeoutSeconds: 0,
 	}
 	cfg, err := buildNotifyConfig(req)
@@ -33,6 +34,9 @@ func TestBuildNotifyConfig(t *testing.T) {
 	}
 	if cfg.CIURLTemplate != "https://github.com/{{.ProjectPath}}/actions" {
 		t.Fatalf("ci_url_template = %q", cfg.CIURLTemplate)
+	}
+	if cfg.ConsoleURL != "http://10.31.4.1:10000" {
+		t.Fatalf("console_url = %q", cfg.ConsoleURL)
 	}
 	if cfg.Timeout != 5*time.Second {
 		t.Fatalf("default timeout = %v", cfg.Timeout)
@@ -57,6 +61,11 @@ func TestBuildNotifyConfig(t *testing.T) {
 	_, err = buildNotifyConfig(&SaveNotifySettingsRequest{TimeoutSeconds: 301})
 	if err == nil || !strings.Contains(err.Error(), "300") {
 		t.Fatalf("expected timeout limit error, got %v", err)
+	}
+
+	_, err = buildNotifyConfig(&SaveNotifySettingsRequest{ConsoleURL: "ftp://10.31.4.1:10000"})
+	if err == nil || !strings.Contains(err.Error(), "服务管理地址") {
+		t.Fatalf("expected console url validation error, got %v", err)
 	}
 }
 
