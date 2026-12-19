@@ -4,6 +4,7 @@ app:
   mode: debug # debug, release, test
   version: 1.0.0
   environment: development # development, production, testing
+  default_repo: "" # 默认仓库地址（GitLab 仓库 URL，如 https://gitlab.example.com/group/project）
 
 # 服务器配置
 server:
