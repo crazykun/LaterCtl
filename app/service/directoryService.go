@@ -172,6 +172,15 @@ func DetectProjectTemplate(dir string) (*ProjectDetection, error) {
 		// 部分 EasySwoole 版本不支持 server restart；
 		// 重启命令留空时，LaterCtl 会使用「停止 + 启动」
 		detection.CmdRestart = ""
+	case fileExists(filepath.Join(dir, "composer.json")) ||
+		fileExists(filepath.Join(dir, "index.php")) ||
+		fileExists(filepath.Join(dir, "public", "index.php")):
+		detection.ProjectType = "php"
+		detection.ProjectName = "PHP-FPM 项目"
+		// PHP-FPM 项目由 PHP-FPM / Nginx 托管，不需要启动、停止、重启命令
+		detection.CmdStart = ""
+		detection.CmdStop = ""
+		detection.CmdRestart = ""
 	}
 
 	return detection, nil

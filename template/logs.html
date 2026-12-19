@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+    <title>操作日志 - 服务管理</title>
+    <link href="//unpkg.com/layui@2.9.8/dist/css/layui.css" rel="stylesheet">
+    <style>
+        body {
+            background: #f5f7fa;
+            padding: 20px 0 40px;
+        }
+        .page-wrap {
+            width: 96%;
+            max-width: 1500px;
+            margin: 0 auto;
+        }
+        .page-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 16px;
+        }
+        .page-header h2 {
+            margin: 0;
+            font-size: 22px;
+            font-weight: 600;
+        }
+        .page-actions a {
+            margin-left: 8px;
+        }
+        .filter-panel {
+            background: #fff;
+            border-radius: 8px;
+            padding: 14px 16px;
+            margin-bottom: 14px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, .05);
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+        }
+        .filter-panel select,
+        .filter-panel input[type="text"] {
+            height: 36px;
+            padding: 0 10px;
+            border: 1px solid #eee;
+            border-radius: 4px;
+            outline: none;
+            background: #fff;
+            font-size: 13px;
+        }
+        .filter-panel select:focus,
+        .filter-panel input:focus {
+            border-color: #16b777;
+        }
+        .filter-service {
+            width: 200px;
+        }
+        .filter-op {
+            width: 150px;
+        }
+        .filter-status {
+            width: 110px;
+        }
+        .filter-spacer {
+            flex: 1;
+        }
+        .inline-check {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            cursor: pointer;
+            user-select: none;
+            font-size: 13px;
+            color: #555;
+        }
+        .inline-check input {
+            width: 15px;
+            height: 15px;
+        }
+        .table-panel {
+            background: #fff;
+            border-radius: 8px;
+            padding: 12px 14px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, .05);
+        }
+        .log-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+        }
+        .log-table th,
+        .log-table td {
+            padding: 10px 12px;
+            border-bottom: 1px solid #f0f0f0;
+            text-align: left;
+            vertical-align: top;
+        }
+        .log-table th {
+            background: #fafafa;
+            color: #555;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+        .log-table tr:hover td {
+            background: #fafcff;
+        }
+        .log-time {
+            white-space: nowrap;
+            color: #666;
+            width: 150px;
+        }
+        .log-service {
+            width: 150px;
+        }
+        .log-op {
+            white-space: nowrap;
+            width: 110px;
+        }
+        .log-status {
+            width: 80px;
+            white-space: nowrap;
+        }
+        .status-success {
+            color: #16baaa;
+            font-weight: 600;
+        }
+        .status-failed {
+            color: #ff5722;
+            font-weight: 600;
+        }
+        .log-duration {
+            white-space: nowrap;
+            width: 90px;
+            color: #888;
+        }
+        .log-preview {
+            max-width: 520px;
+            color: #666;
+            word-break: break-all;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+        .empty-tip {
+            padding: 40px;
+            text-align: center;
+            color: #999;
+        }
+        .pager {
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 10px;
+            padding: 14px 4px 2px;
+            color: #666;
+            font-size: 13px;
+        }
+        .pager select {
+            height: 30px;
+            border: 1px solid #eee;
+            border-radius: 4px;
+            padding: 0 6px;
+        }
+        .detail-meta {
+            margin-bottom: 12px;
+            line-height: 1.8;
+            color: #444;
+            font-size: 13px;
+        }
+        .detail-block-title {
+            font-weight: 600;
+            margin: 12px 0 6px;
+            color: #333;
+            font-size: 13px;
+        }
+        .detail-pre {
+            white-space: pre-wrap;
+            word-break: break-all;
+            background: #1e1e1e;
+            color: #e6e6e6;
+            border-radius: 6px;
+            padding: 12px;
+            max-height: 340px;
+            overflow: auto;
+            font-size: 12px;
+            line-height: 1.6;
+            margin: 0;
+        }
+        .pager-btn {
+            border: 1px solid #e2e2e2;
+            background: #fff;
+            border-radius: 4px;
+            padding: 5px 12px;
+            cursor: pointer;
+            color: #333;
+        }
+        .pager-btn:disabled {
+            opacity: .4;
+            cursor: not-allowed;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="page-wrap">
+        <div class="page-header">
+            <h2>操作日志</h2>
+            <div class="page-actions">
+                <a class="layui-btn layui-btn-sm layui-btn-primary" href="/">返回控制台</a>
+                <a class="layui-btn layui-btn-sm layui-btn-primary" href="/settings">配置面板</a>
+            </div>
+        </div>
+
+        <div class="filter-panel">
+            <select id="filter_service" class="filter-service">
+                <option value="">全部服务</option>
+            </select>
+            <select id="filter_operation" class="filter-op">
+                <option value="">全部操作</option>
+                <option value="start">启动</option>
+                <option value="stop">停止</option>
+                <option value="restart">重启</option>
+                <option value="force_restart">强制重启</option>
+                <option value="kill">强杀</option>
+                <option value="update_code">更新代码</option>
+                <option value="webhook_update">Webhook更新</option>
+            </select>
+            <select id="filter_status" class="filter-status">
+                <option value="">全部状态</option>
+                <option value="success">成功</option>
+                <option value="failed">失败</option>
+            </select>
+            <button type="button" class="layui-btn layui-btn-sm" id="search_btn">查询</button>
+            <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="reset_btn">重置</button>
+            <div class="filter-spacer"></div>
+            <label class="inline-check">
+                <input type="checkbox" id="auto_refresh">
+                <span>15秒自动刷新</span>
+            </label>
+            <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="refresh_btn">刷新</button>
+        </div>
+
+        <div class="table-panel">
+            <div id="log_list"></div>
+            <div class="pager" id="pager"></div>
+        </div>
+    </div>
+
+    <script src="//unpkg.com/layui@2.9.8/dist/layui.js"></script>
+    <script src="//unpkg.com/jquery@3.7.1/dist/jquery.js"></script>
+    <script>
+        var baseUrl = '/api/v1/';
+        var servicesMap = {};
+        var currentPage = 1;
+        var pageSize = 20;
+        var totalLogs = 0;
+        var lastLogs = [];
+        var autoTimer = null;
+        var opNames = {
+            start: '启动', stop: '停止', restart: '重启',
+            force_restart: '强制重启', kill: '强杀',
+            update_code: '更新代码', webhook_update: 'Webhook更新'
+        };
+
+        function escapeHtml(value) {
+            return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
+                return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+            });
+        }
+
+        function formatTime(value) {
+            if (!value) {
+                return '-';
+            }
+            return String(value).replace('T', ' ').slice(0, 19);
+        }
+
+        function serviceName(id) {
+            return servicesMap[id] || ('#' + id);
+        }
+
+        function loadServices(callback) {
+            $.ajax({
+                url: baseUrl + 'service/all',
+                type: 'GET',
+                dataType: 'json',
+                success: function (r) {
+                    if (r && r.code === 0 && Array.isArray(r.data)) {
+                        var html = '<option value="">全部服务</option>';
+                        $.each(r.data, function (_, item) {
+                            var name = item.title || item.name;
+                            servicesMap[item.id] = name;
+                            html += '<option value="' + item.id + '">' + escapeHtml(name) + ' (#' + item.id + ')</option>';
+                        });
+                        $('#filter_service').html(html);
+                    }
+                },
+                complete: function () {
+                    if (callback) {
+                        callback();
+                    }
+                }
+            });
+        }
+
+        function loadLogs() {
+            var params = {
+                page: currentPage,
+                page_size: pageSize
+            };
+            var serviceId = $('#filter_service').val();
+            var operation = $('#filter_operation').val();
+            var status = $('#filter_status').val();
+            if (serviceId) {
+                params.service_id = serviceId;
+            }
+            if (operation) {
+                params.operation = operation;
+            }
+            if (status) {
+                params.status = status;
+            }
+
+            $.ajax({
+                url: baseUrl + 'logs?' + $.param(params),
+                type: 'GET',
+                dataType: 'json',
+                success: function (r) {
+                    if (!r || r.code !== 0 || !r.data) {
+                        renderError((r && r.msg) || '加载日志失败');
+                        return;
+                    }
+                    lastLogs = r.data.list || [];
+                    totalLogs = r.data.total || 0;
+                    currentPage = r.data.page || 1;
+                    pageSize = r.data.size || pageSize;
+                    renderTable();
+                    renderPager();
+                },
+                error: function () {
+                    renderError('加载日志失败');
+                }
+            });
+        }
+
+        function renderError(msg) {
+            $('#log_list').html('<div class="empty-tip">' + escapeHtml(msg) + '</div>');
+        }
+
+        function renderTable() {
+            if (lastLogs.length === 0) {
+                $('#log_list').html('<div class="empty-tip">暂无操作日志</div>');
+                return;
+            }
+            var html = '<table class="log-table"><thead><tr>' +
+                '<th>时间</th><th>服务</th><th>操作</th><th>状态</th><th>耗时</th><th>输出 / 错误</th><th>操作</th>' +
+                '</tr></thead><tbody>';
+            $.each(lastLogs, function (index, item) {
+                var statusText = item.status === 'success' ? '成功' : '失败';
+                var statusClass = item.status === 'success' ? 'status-success' : 'status-failed';
+                var preview = item.output || item.error || '';
+                if (item.output && item.error) {
+                    preview = item.output + '\n错误: ' + item.error;
+                } else if (!preview && item.error) {
+                    preview = '错误: ' + item.error;
+                }
+                if (!preview) {
+                    preview = '-';
+                }
+                html += '<tr>' +
+                    '<td class="log-time">' + escapeHtml(formatTime(item.created_at)) + '</td>' +
+                    '<td class="log-service">' + escapeHtml(serviceName(item.service_id)) + '</td>' +
+                    '<td class="log-op">' + escapeHtml(opNames[item.operation] || item.operation) + '</td>' +
+                    '<td class="log-status"><span class="' + statusClass + '">' + statusText + '</span></td>' +
+                    '<td class="log-duration">' + (item.duration || 0) + ' ms</td>' +
+                    '<td><div class="log-preview">' + escapeHtml(preview) + '</div></td>' +
+                    '<td><button type="button" class="layui-btn layui-btn-xs layui-btn-primary" onclick="showDetail(' + index + ')">详情</button></td>' +
+                    '</tr>';
+            });
+            html += '</tbody></table>';
+            $('#log_list').html(html);
+        }
+
+        function renderPager() {
+            var totalPages = Math.max(1, Math.ceil(totalLogs / pageSize));
+            var html = '<span>共 ' + totalLogs + ' 条</span>';
+            html += '<span>每页</span><select id="page_size_select">';
+            $.each([20, 50, 100], function (_, size) {
+                html += '<option value="' + size + '"' + (size === pageSize ? ' selected' : '') + '>' + size + '</option>';
+            });
+            html += '</select>';
+            html += '<button type="button" class="pager-btn" ' + (currentPage <= 1 ? 'disabled' : '') + ' onclick="changePage(-1)">上一页</button>';
+            html += '<span>第 ' + currentPage + ' / ' + totalPages + ' 页</span>';
+            html += '<button type="button" class="pager-btn" ' + (currentPage >= totalPages ? 'disabled' : '') + ' onclick="changePage(1)">下一页</button>';
+            $('#pager').html(html);
+            $('#page_size_select').on('change', function () {
+                pageSize = parseInt($(this).val(), 10) || 20;
+                currentPage = 1;
+                loadLogs();
+            });
+        }
+
+        function changePage(delta) {
+            var totalPages = Math.max(1, Math.ceil(totalLogs / pageSize));
+            var next = currentPage + delta;
+            if (next < 1 || next > totalPages) {
+                return;
+            }
+            currentPage = next;
+            loadLogs();
+        }
+
+        function showDetail(index) {
+            var item = lastLogs[index];
+            if (!item) {
+                return;
+            }
+            var html = '<div style="padding:16px 20px;">' +
+                '<div class="detail-meta">' +
+                '<div><b>服务：</b>' + escapeHtml(serviceName(item.service_id)) + '</div>' +
+                '<div><b>操作：</b>' + escapeHtml(opNames[item.operation] || item.operation) + '&nbsp;&nbsp;' +
+                '<b>状态：</b><span class="' + (item.status === 'success' ? 'status-success' : 'status-failed') + '">' +
+                (item.status === 'success' ? '成功' : '失败') + '</span>&nbsp;&nbsp;' +
+                '<b>耗时：</b>' + (item.duration || 0) + ' ms</div>' +
+                '<div><b>时间：</b>' + escapeHtml(formatTime(item.created_at)) + '</div>' +
+                '</div>';
+            html += '<div class="detail-block-title">命令输出</div>';
+            html += '<pre class="detail-pre">' + escapeHtml(item.output || '（无输出）') + '</pre>';
+            if (item.error) {
+                html += '<div class="detail-block-title">错误信息</div>';
+                html += '<pre class="detail-pre" style="color:#ffb4a2;">' + escapeHtml(item.error) + '</pre>';
+            }
+            html += '</div>';
+            layui.layer.open({
+                title: '日志详情',
+                type: 1,
+                area: ['760px', '76%'],
+                content: html
+            });
+        }
+
+        layui.use('layer', function () {
+            window.layer = layui.layer;
+
+            $('#search_btn').on('click', function () {
+                currentPage = 1;
+                loadLogs();
+            });
+
+            $('#reset_btn').on('click', function () {
+                $('#filter_service').val('');
+                $('#filter_operation').val('');
+                $('#filter_status').val('');
+                currentPage = 1;
+                loadLogs();
+            });
+
+            $('#refresh_btn').on('click', loadLogs);
+
+            $('#auto_refresh').on('change', function () {
+                if (autoTimer) {
+                    clearInterval(autoTimer);
+                    autoTimer = null;
+                }
+                if ($(this).is(':checked')) {
+                    autoTimer = setInterval(loadLogs, 15000);
+                }
+            });
+
+            loadServices(loadLogs);
+        });
+    </script>
+</body>
+
+</html>

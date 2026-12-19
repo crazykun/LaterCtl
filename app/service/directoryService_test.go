@@ -110,4 +110,17 @@ func TestDetectProjectTemplate(t *testing.T) {
 	if detection.ProjectType != "unknown" || detection.CmdStart != "" {
 		t.Fatalf("expected unknown project, got %+v", detection)
 	}
+
+	phpFpmDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(phpFpmDir, "index.php"), []byte("<?php echo 'ok';"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	detection, err = DetectProjectTemplate(phpFpmDir)
+	if err != nil {
+		t.Fatalf("detect php-fpm project failed: %v", err)
+	}
+	if detection.ProjectType != "php" || detection.ProjectName != "PHP-FPM 项目" ||
+		detection.CmdStart != "" || detection.CmdStop != "" || detection.CmdRestart != "" {
+		t.Fatalf("unexpected php-fpm detection: %+v", detection)
+	}
 }
