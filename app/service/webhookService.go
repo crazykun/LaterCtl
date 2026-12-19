@@ -238,7 +238,8 @@ func (w *WebhookService) processPushEvent(ctx context.Context, service *model.Se
 	result.Updated = true
 	result.ReleaseNotes = w.lastCommitMessage(ctx, service.Dir)
 
-	if !service.AutoRestart {
+	hasRestartCommand := strings.TrimSpace(service.CmdStart) != "" || strings.TrimSpace(service.CmdRestart) != ""
+	if !service.AutoRestart || !hasRestartCommand {
 		result.Action = "update"
 		w.markProcessed(service.Id, event.After)
 		w.logService.LogOperation(ctx, service.Id, webhookLogOperation, "success", pullOutput, "", time.Since(startTime))
