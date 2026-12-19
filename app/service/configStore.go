@@ -53,6 +53,7 @@ func EnsureRuntimeSchema(db *gorm.DB) error {
 		{"WebhookToken", "webhook_token"},
 		{"WebhookBranch", "webhook_branch"},
 		{"NotifyUrls", "notify_urls"},
+		{"PreRestartCmd", "pre_restart_cmd"},
 	}
 	for _, col := range columns {
 		if !migrator.HasColumn(&model.ServiceModel{}, col.name) {

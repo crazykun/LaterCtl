@@ -4,7 +4,7 @@
 
 ## ✨ 功能特性
 
-- **服务管理**：添加、更新、删除、查询服务，支持启动、停止、重启、强制重启、强杀、更新代码；可按服务配置「更新代码后自动重启」
+- **服务管理**：添加、更新、删除、查询服务，支持启动、停止、重启、强制重启、强杀、更新代码、强制更新；每个项目可配置「更新代码后自动重启」与「重启前置脚本」（如 `./9507.sh`）
 - **项目自动识别**：添加 / 编辑服务时可根据目录识别 Go、EasySwoole、PHP-FPM 项目，自动填充启动 / 停止 / 重启命令；Go 项目可自动生成 `start.sh`；PHP-FPM 项目命令可留空，更新代码时只拉取不重启
 - **批量操作**：批量启动 / 停止 / 重启 / 强杀 / 更新代码多个服务；界面支持搜索、状态筛选、勾选批量操作和操作日志查看
 - **端口状态检测**：通过端口监听判断运行状态，展示 PID 与进程名
@@ -112,12 +112,15 @@ Webhook 配置已从全局配置迁移到每个服务项目：
 
 - 每个服务自动生成独立的 `webhook_token`，Webhook 地址为：  
   `http://<服务管理工具地址>:10000/api/v1/webhook/service/<service_id>/<webhook_token>`
-- 在服务列表点击「Webhook」可一键复制；编辑服务弹窗中也可查看、复制地址
+- 在服务列表点击「Webhook」可一键复制；编辑服务弹窗中也可查看、复制地址，并附有 GitLab 配置说明：进入项目 `Settings → Webhooks`（如 `http://git.example.com.cn/go/example_project/-/hooks`），URL 填上方地址，Trigger 勾选 `Push events`，分支填 `dev`，内网自签证书/HTTP 请关闭 `SSL verification`
+- 服务列表和编辑弹窗的 Webhook 地址后面有「测试」按钮，可模拟 GitLab Push 事件触发一次完整流程（拉取代码、执行前置脚本、按配置重启、发通知），也支持直接调测试接口：`POST /api/v1/webhook/service/:id/:token/test`
 - 每个服务可单独配置：
   - **Webhook 分支**：默认 `dev`，留空表示匹配服务目录当前检出分支
   - **通知 Webhook**：每行一个机器人地址，配置后该项目更新成功 / 失败会发送到这些地址（优先于系统默认机器人）
   - **更新代码后自动重启**：开启时更新后自动重启 / 启动服务；关闭时仅拉取代码，不重启
-- 服务列表可直接点击「更新」手动拉取最新代码；是否自动重启同样由服务的「更新代码后自动重启」配置决定
+  - **重启前置脚本**：更新代码后、重启服务前执行（例如 `./9507.sh`），留空则不执行
+- 服务列表可直接点击「更新」手动拉取最新代码（普通更新保持 `git pull --ff-only`）；是否自动重启由服务的「更新代码后自动重启」配置决定
+- 服务列表「强制更新」按钮会执行：`git checkout -f` → `git clean -f` → `git pull --ff-only` → 执行重启前置脚本 → 重启 / 启动服务（未配置启动命令时跳过重启）；界面有按钮说明和确认弹窗，会丢弃本地未提交修改并删除未被 `.gitignore` 忽略的未跟踪文件
 - 选择项目目录时可根据文件自动识别项目类型；也可点击「识别命令」重新识别：
   - **Go 项目**：识别 `go.mod`，自动填充 `./start.sh`；如 `start.sh` 不存在会自动生成通用启动脚本
   - **EasySwoole 项目**：识别 `easyswoole` 或 `composer.json`，自动选择 `/usr/local/php*/bin/php` 中版本最高的 PHP，并填充 `server start -d` / `server stop`；重启命令默认留空，由 LaterCtl 执行「停止 + 启动」
@@ -139,9 +142,10 @@ GitLab 仓库配置 **Settings → Webhooks**：
 收到 push 事件并通过 Token、分支校验后：
 
 1. 在服务 `dir` 目录执行 `git pull --ff-only`
-2. 若服务开启「更新代码后自动重启」：运行中则重启，未运行则启动；未开启则仅更新代码
-3. 操作结果写入 `ctl_service_log`（`operation = webhook_update`）
-4. 异步发送成功 / 失败消息通知（项目通知 Webhook 优先，未配置则使用系统默认机器人配置）
+2. 若配置了「重启前置脚本」，执行该脚本（如 `./9507.sh`）；失败则中止更新
+3. 若服务开启「更新代码后自动重启」：运行中则重启，未运行则启动；未开启则仅更新代码
+4. 操作结果写入 `ctl_service_log`（`operation = webhook_update`）
+5. 异步发送成功 / 失败消息通知（项目通知 Webhook 优先，未配置则使用系统默认机器人配置）
 
 手动测试示例：
 
@@ -248,11 +252,15 @@ curl -X POST http://localhost:10000/api/v1/service/delete/1
 
 ```bash
 # 单服务操作：start / stop / restart / force-restart / kill / update
+# restart 时如果服务未运行，会直接执行启动
 curl -X POST http://localhost:10000/api/v1/cmd/start/1
 curl -X POST http://localhost:10000/api/v1/cmd/restart/1
 
 # 更新代码；是否自动重启由服务的「更新代码后自动重启」配置决定
 curl -X POST http://localhost:10000/api/v1/cmd/update/1
+
+# 强制更新：checkout -f -> clean -f -> pull -> 前置脚本 -> 重启
+curl -X POST http://localhost:10000/api/v1/cmd/force-update/1
 
 # 批量操作（operation 支持 start / stop / restart / force_restart / kill / update）
 curl -X POST http://localhost:10000/api/v1/batch/operation \
@@ -282,6 +290,7 @@ curl "http://localhost:10000/api/v1/logs?page=1&page_size=20&operation=update_co
 - `GET /api/v1/service/detect?path=/data/wwwroot/app`：识别项目类型和推荐命令
 - `POST /api/v1/service/script`：为 Go 项目生成通用 `start.sh`
 - `POST /api/v1/webhook/service/:id/:token`：接收项目 Webhook（兼容 GitLab / GitHub push 事件）
+- `POST /api/v1/webhook/service/:id/:token/test`：模拟 GitLab Push 事件触发一次 Webhook 测试
 - `GET /api/v1/init/status`：获取初始化配置（仅初始化模式可用）
 - `POST /api/v1/init/test`：测试数据库连接（仅初始化模式可用）
 - `POST /api/v1/init`：执行初始化并切换到主控制台（仅初始化模式可用）

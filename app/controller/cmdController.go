@@ -129,6 +129,29 @@ func (s *CmdController) Kill(c *gin.Context) {
 	})
 }
 
+// ForceUpdate 强制更新代码：checkout -f、clean -f、pull，执行前置脚本后重启
+func (s *CmdController) ForceUpdate(c *gin.Context) {
+	id := c.Param("id")
+	serviceId, err := strconv.ParseInt(id, 10, 64)
+	if err != nil {
+		common.Error(c, "无效的ID参数")
+		return
+	}
+
+	output, err := s.commandService.ForceUpdateCode(c.Request.Context(), serviceId)
+	if err != nil {
+		common.HandleBusinessError(c, err)
+		return
+	}
+
+	common.Success(c, gin.H{
+		"service_id": serviceId,
+		"operation":  "force_update",
+		"output":     output,
+		"message":    "强制更新成功",
+	})
+}
+
 // Update 更新项目代码，可根据服务配置自动重启
 func (s *CmdController) Update(c *gin.Context) {
 	id := c.Param("id")

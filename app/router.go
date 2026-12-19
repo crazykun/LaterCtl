@@ -198,6 +198,7 @@ func buildMainRouter() *gin.Engine {
 			cmd.POST("/force-restart/:id", cmdController.ForcedRestart)
 			cmd.POST("/kill/:id", cmdController.Kill)
 			cmd.POST("/update/:id", cmdController.Update)
+			cmd.POST("/force-update/:id", cmdController.ForceUpdate)
 		}
 
 		// 批量操作
@@ -214,6 +215,7 @@ func buildMainRouter() *gin.Engine {
 		{
 			webhookController := controller.NewWebhookController()
 			webhook.POST("/service/:id/:token", webhookController.Service)
+			webhook.POST("/service/:id/:token/test", webhookController.Test)
 		}
 	}
 

@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS `ctl_service` (
   `cmd_start` varchar(500) NOT NULL DEFAULT '' COMMENT '启动脚本',
   `cmd_stop` varchar(500) NOT NULL DEFAULT '' COMMENT '关闭脚本',
   `cmd_restart` varchar(500) NOT NULL DEFAULT '' COMMENT '重启脚本',
+  `pre_restart_cmd` varchar(500) DEFAULT '' COMMENT '更新代码后、重启服务前执行的脚本',
   `port` int(11) NOT NULL DEFAULT 0 COMMENT '端口',
   `health_check_url` varchar(500) DEFAULT '' COMMENT '健康检查URL',
   `auto_restart` tinyint(1) DEFAULT 0 COMMENT '是否自动重启',
