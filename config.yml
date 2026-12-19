@@ -62,6 +62,7 @@ security:
 notify:
   enabled: false # 是否启用消息通知
   urls: [] # 机器人地址列表，自动识别飞书/钉钉/企业微信
+  title_template: "" # 消息标题模板，留空使用默认：<服务名称> 更新成功/失败
   template: "" # 消息模板，留空使用默认模板
   ci_url_template: "" # CI地址模板，如 https://github.com/{{.ProjectPath}}/actions
   console_url: "" # 服务管理访问地址，如 http://192.0.2.10:10000/；留空时使用触发请求的访问地址

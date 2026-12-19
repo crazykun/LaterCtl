@@ -39,6 +39,7 @@ func UpdateNotifyConfig(cfg NotifyConfig) error {
 			templateStyle = yaml.LiteralStyle
 		}
 		setScalarChildWithStyle(notifyNode, "template", cfg.Template, "!!str", templateStyle)
+		setScalarChild(notifyNode, "title_template", cfg.TitleTemplate, "!!str")
 		setScalarChild(notifyNode, "ci_url_template", cfg.CIURLTemplate, "!!str")
 		setScalarChild(notifyNode, "console_url", cfg.ConsoleURL, "!!str")
 		setScalarChild(notifyNode, "timeout", cfg.Timeout.String(), "!!str")
