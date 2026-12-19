@@ -210,7 +210,8 @@ notify:
   title_template: "{{if .ServiceName}}{{.ServiceName}} 更新{{else}}服务更新{{end}}{{if eq .Status \"failed\"}}失败{{else}}成功{{end}}"
   console_url: "http://10.31.4.1:10000/"
   template: |
-    📦 **项目**：{{if .ProjectUrl}}[{{.ServiceName}}]({{.ProjectUrl}}){{else}}{{.ServiceName}}{{end}} · 端口 {{.Port}}
+    📦 **项目**：{{if .ProjectUrl}}[{{.ServiceName}}]({{.ProjectUrl}}){{else}}{{.ServiceName}}{{end}}
+    🔌 **端口**：{{.Port}}
     👤 **操作人**：{{if .CommitAuthor}}{{.CommitAuthor}}{{else}}-{{end}}
     📄 **变更内容**：{{if .ReleaseNotes}}{{.ReleaseNotes}}{{else}}无{{end}}
     ⚙️ **操作**：{{.ActionText}}
