@@ -18,5 +18,19 @@ func InitConfig() {
 	// go run main.go -c config.yml
 	flag.StringVar(&ConfigFile, "c", "config.yml", "specify config file")
 	flag.Parse()
+
+	// 未显式指定 -c 时，优先使用服务器本地配置 dev.yml（该文件不纳入 Git）
+	explicitConfig := false
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == "c" {
+			explicitConfig = true
+		}
+	})
+	if !explicitConfig {
+		if _, err := os.Stat("dev.yml"); err == nil {
+			ConfigFile = "dev.yml"
+		}
+	}
+
 	config.InitConfig(ConfigFile)
 }

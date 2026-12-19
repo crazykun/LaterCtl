@@ -265,6 +265,72 @@ func (c *CommandService) KillService(ctx context.Context, serviceId int64) (stri
 	return output, nil
 }
 
+// UpdateCode 更新项目代码，可根据服务配置在更新后自动重启
+func (c *CommandService) UpdateCode(ctx context.Context, serviceId int64) (string, error) {
+	c.mutex.Lock()
+	startTime := time.Now()
+
+	service, err := c.serviceService.GetServiceById(ctx, serviceId)
+	if err != nil {
+		c.mutex.Unlock()
+		c.logService.LogOperation(ctx, serviceId, "update_code", "failed", "", err.Error(), time.Since(startTime))
+		return "", err
+	}
+
+	if err := utils.IsValidDirectory(service.Dir); err != nil {
+		bizErr := common.WrapError(common.ErrCodeInvalidParam, "服务工作目录无效", err)
+		c.logService.LogOperation(ctx, serviceId, "update_code", "failed", "", bizErr.Error(), time.Since(startTime))
+		c.mutex.Unlock()
+		return "", bizErr
+	}
+
+	pullOutput, err := utils.RunGit(ctx, service.Dir, 60*time.Second, "pull", "--ff-only")
+	pullOutput = strings.TrimSpace(pullOutput)
+	if err != nil {
+		detail := strings.TrimSpace(pullOutput)
+		pullErr := err
+		if detail != "" {
+			pullErr = fmt.Errorf("%v: %s", err, detail)
+		}
+		bizErr := common.WrapError(common.ErrCodeCommandFailed, "更新项目失败", pullErr)
+		c.logService.LogOperation(ctx, serviceId, "update_code", "failed", pullOutput, bizErr.Error(), time.Since(startTime))
+		c.mutex.Unlock()
+		return pullOutput, bizErr
+	}
+
+	autoRestart := service.AutoRestart
+	c.mutex.Unlock()
+
+	output := pullOutput
+	if autoRestart {
+		port := strconv.Itoa(int(service.Port))
+		running, _ := utils.IsPortInUse(port)
+
+		var actionText string
+		var restartOutput string
+		if running {
+			actionText = "重启"
+			restartOutput, err = c.RestartService(ctx, serviceId)
+		} else {
+			actionText = "启动"
+			restartOutput, err = c.StartService(ctx, serviceId)
+		}
+
+		if err != nil {
+			bizErr := common.WrapError(common.ErrCodeCommandFailed, "服务"+actionText+"失败", err)
+			combined := strings.TrimSpace(pullOutput + "\n" + restartOutput)
+			c.logService.LogOperation(ctx, serviceId, "update_code", "failed", combined, bizErr.Error(), time.Since(startTime))
+			return combined, bizErr
+		}
+		output = fmt.Sprintf("拉取输出:\n%s\n%s输出:\n%s", pullOutput, actionText, restartOutput)
+	} else {
+		output = fmt.Sprintf("拉取输出:\n%s", pullOutput)
+	}
+
+	c.logService.LogOperation(ctx, serviceId, "update_code", "success", output, "", time.Since(startTime))
+	return output, nil
+}
+
 // BatchOperation 批量操作服务 - 优化版本
 func (c *CommandService) BatchOperation(ctx context.Context, serviceIds []int64, operation string) []map[string]interface{} {
 	results := make([]map[string]interface{}, len(serviceIds))
@@ -313,6 +379,8 @@ func (c *CommandService) BatchOperation(ctx context.Context, serviceIds []int64,
 				output, err = c.RestartService(opCtx, id)
 			case "kill":
 				output, err = c.KillService(opCtx, id)
+			case "update":
+				output, err = c.UpdateCode(opCtx, id)
 			default:
 				err = fmt.Errorf("不支持的操作: %s", operation)
 			}
