@@ -8,6 +8,13 @@ import (
 	"gorm.io/gorm"
 )
 
+const (
+	// RecordStatusDeleted 服务记录已软删除
+	RecordStatusDeleted = 0
+	// RecordStatusActive 服务记录正常
+	RecordStatusActive = 1
+)
+
 type ServiceModel struct {
 	Id              int64     `json:"id" gorm:"primaryKey;autoIncrement"`
 	Name            string    `json:"name" gorm:"type:varchar(100);not null;uniqueIndex" binding:"required"`
@@ -21,6 +28,7 @@ type ServiceModel struct {
 	HealthCheckUrl  string    `json:"health_check_url" gorm:"type:varchar(500)"`                // 健康检查URL
 	AutoRestart     bool      `json:"auto_restart" gorm:"default:false"`                        // 是否自动重启
 	NotifyEnabled   *bool     `json:"notify_enabled" gorm:"type:tinyint(1);not null;default:1"` // 是否发送更新通知
+	Status          int       `json:"service_status" gorm:"type:tinyint(1);not null;default:1"` // 记录状态：1正常 0已删除（软删除）
 	MaxRestartCount int       `json:"max_restart_count" gorm:"default:3"`                       // 最大重启次数
 	RestartInterval int       `json:"restart_interval" gorm:"default:30"`                       // 重启间隔(秒)
 	Remark          string    `json:"remark" gorm:"type:text"`
