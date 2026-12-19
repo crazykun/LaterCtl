@@ -216,6 +216,13 @@
             </div>
 
             <div class="field-row">
+                <label class="field-label">消息标题模板</label>
+                <input type="text" id="notify_title_template" class="layui-input"
+                    placeholder="例如：服务名称 更新成功">
+                <div class="field-hint">留空时默认使用「服务名称 + 更新成功 / 更新失败」；可用变量与消息模板一致，如 ServiceName、Status、StatusText、ActionText、CommitAuthor。</div>
+            </div>
+
+            <div class="field-row">
                 <label class="field-label">机器人地址（每行一个）</label>
                 <textarea id="notify_urls" class="layui-textarea" rows="5"
                     placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/xxx&#10;https://oapi.dingtalk.com/robot/send?access_token=xxx&#10;https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=xxx"></textarea>
@@ -358,6 +365,7 @@
             return {
                 enabled: $('#notify_enabled').is(':checked'),
                 urls: urls,
+                title_template: $('#notify_title_template').val(),
                 template: $('#notify_template').val(),
                 ci_url_template: $.trim($('#notify_ci_url_template').val()),
                 console_url: $.trim($('#notify_console_url').val()),
@@ -490,6 +498,7 @@
                     var notify = data.notify || {};
                     $('#notify_enabled').prop('checked', !!notify.enabled);
                     $('#notify_urls').val((notify.urls || []).join('\n'));
+                    $('#notify_title_template').val(notify.title_template || '');
                     $('#notify_template').val(notify.template || '');
                     $('#notify_ci_url_template').val(notify.ci_url_template || '');
                     $('#notify_console_url').val(notify.console_url || '');
