@@ -2,10 +2,15 @@ package service
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
+	"sort"
 	"strconv"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
 const DefaultProjectDirRoot = "/data/wwwroot"
@@ -33,6 +38,8 @@ type ProjectDetection struct {
 	Dir                string `json:"dir"`
 	ProjectType        string `json:"project_type"`
 	ProjectName        string `json:"project_name"`
+	SuggestedName      string `json:"suggested_name"`
+	DetectedPort       int    `json:"detected_port"`
 	CmdStart           string `json:"cmd_start"`
 	CmdStop            string `json:"cmd_stop"`
 	CmdRestart         string `json:"cmd_restart"`
@@ -149,16 +156,22 @@ func DetectProjectTemplate(dir string) (*ProjectDetection, error) {
 		return nil, fmt.Errorf("不是有效目录: %s", dir)
 	}
 
+	cleanDir := filepath.Clean(dir)
 	detection := &ProjectDetection{
-		Dir:         dir,
-		ProjectType: "unknown",
-		ProjectName: "未知项目",
+		Dir:           dir,
+		ProjectType:   "unknown",
+		ProjectName:   "未知项目",
+		SuggestedName: filepath.Base(cleanDir),
 	}
 
 	switch {
 	case fileExists(filepath.Join(dir, "go.mod")):
 		detection.ProjectType = "go"
 		detection.ProjectName = "Go 项目"
+		if isGoZeroProject(dir) {
+			detection.ProjectName = "Go 项目（go-zero）"
+			detection.DetectedPort = detectGoZeroPort(dir)
+		}
 		detection.CmdStart = "./start.sh"
 		detection.StartScript = filepath.Join(dir, "start.sh")
 		detection.StartScriptExists = fileExists(detection.StartScript)
@@ -166,6 +179,7 @@ func DetectProjectTemplate(dir string) (*ProjectDetection, error) {
 	case fileExists(filepath.Join(dir, "easyswoole")) || composerRequiresEasyswoole(filepath.Join(dir, "composer.json")):
 		detection.ProjectType = "easyswoole"
 		detection.ProjectName = "EasySwoole 项目"
+		detection.DetectedPort = detectEasySwooleDevPort(dir)
 		phpBin := detectPHPBinary()
 		detection.CmdStart = phpBin + " easyswoole server start -d"
 		detection.CmdStop = phpBin + " easyswoole server stop"
@@ -184,6 +198,146 @@ func DetectProjectTemplate(dir string) (*ProjectDetection, error) {
 	}
 
 	return detection, nil
+}
+
+var (
+	easySwooleMainPortPattern = regexp.MustCompile(`(?s)['"]MAIN_SERVER['"]\s*=>\s*\[.*?['"]PORT['"]\s*=>\s*(\d+)`)
+	easySwoolePortPattern     = regexp.MustCompile(`['"]PORT['"]\s*=>\s*(\d+)`)
+)
+
+// detectEasySwooleDevPort 从 EasySwoole dev.php 中读取 MAIN_SERVER 端口
+func detectEasySwooleDevPort(dir string) int {
+	data, err := os.ReadFile(filepath.Join(dir, "dev.php"))
+	if err != nil {
+		return 0
+	}
+	content := string(data)
+	for _, pattern := range []*regexp.Regexp{easySwooleMainPortPattern, easySwoolePortPattern} {
+		matches := pattern.FindStringSubmatch(content)
+		if len(matches) < 2 {
+			continue
+		}
+		if port, err := strconv.Atoi(matches[1]); err == nil && port > 0 && port <= 65535 {
+			return port
+		}
+	}
+	return 0
+}
+
+// isGoZeroProject 判断 go.mod 是否使用 go-zero
+func isGoZeroProject(dir string) bool {
+	data, err := os.ReadFile(filepath.Join(dir, "go.mod"))
+	if err != nil {
+		return false
+	}
+	return strings.Contains(string(data), "go-zero")
+}
+
+// detectGoZeroPort 从 go-zero 常见配置文件（etc/*.yaml 等）提取端口
+func detectGoZeroPort(dir string) int {
+	files := goZeroConfigFiles(dir)
+	for _, file := range files {
+		info, err := os.Stat(file)
+		if err != nil || info.IsDir() || info.Size() > 2*1024*1024 {
+			continue
+		}
+		data, err := os.ReadFile(file)
+		if err != nil {
+			continue
+		}
+		if port := extractGoZeroPort(data); port > 0 {
+			return port
+		}
+	}
+	return 0
+}
+
+func goZeroConfigFiles(dir string) []string {
+	var files []string
+	seen := make(map[string]bool)
+	addIfConfig := func(path string) {
+		ext := strings.ToLower(filepath.Ext(path))
+		if ext != ".yaml" && ext != ".yml" && ext != ".json" {
+			return
+		}
+		if !seen[path] {
+			seen[path] = true
+			files = append(files, path)
+		}
+	}
+
+	for _, sub := range []string{"etc", "conf"} {
+		base := filepath.Join(dir, sub)
+		if info, err := os.Stat(base); err != nil || !info.IsDir() {
+			continue
+		}
+		_ = filepath.WalkDir(base, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return nil
+			}
+			if d.IsDir() {
+				if strings.HasPrefix(d.Name(), ".") {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			addIfConfig(path)
+			return nil
+		})
+	}
+	for _, pattern := range []string{"*.yaml", "*.yml", "*.json"} {
+		matches, _ := filepath.Glob(filepath.Join(dir, pattern))
+		for _, path := range matches {
+			addIfConfig(path)
+		}
+	}
+	sort.Strings(files)
+	return files
+}
+
+// extractGoZeroPort 解析 go-zero YAML/JSON 配置顶层 Port / ListenOn
+func extractGoZeroPort(data []byte) int {
+	var root yaml.Node
+	if err := yaml.Unmarshal(data, &root); err != nil || len(root.Content) == 0 {
+		return 0
+	}
+	doc := root.Content[0]
+	if doc.Kind != yaml.MappingNode {
+		return 0
+	}
+
+	var listenOnPort int
+	for i := 0; i+1 < len(doc.Content); i += 2 {
+		key := strings.ToLower(strings.TrimSpace(doc.Content[i].Value))
+		value := strings.TrimSpace(doc.Content[i+1].Value)
+		switch key {
+		case "port":
+			if port := parsePortNumber(value); port > 0 {
+				return port
+			}
+		case "listenon":
+			if port := parseListenOnPort(value); port > 0 {
+				listenOnPort = port
+			}
+		}
+	}
+	return listenOnPort
+}
+
+func parsePortNumber(value string) int {
+	port, err := strconv.Atoi(strings.TrimSpace(value))
+	if err != nil || port <= 0 || port > 65535 {
+		return 0
+	}
+	return port
+}
+
+func parseListenOnPort(value string) int {
+	value = strings.Trim(strings.TrimSpace(value), `"'`)
+	if idx := strings.LastIndex(value, ":"); idx >= 0 {
+		value = value[idx+1:]
+	}
+	return parsePortNumber(value)
 }
 
 // GenerateGoStartScript 为默认项目根目录下的 Go 项目生成通用启动脚本；已存在时不覆盖

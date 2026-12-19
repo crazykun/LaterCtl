@@ -124,3 +124,50 @@ func TestDetectProjectTemplate(t *testing.T) {
 		t.Fatalf("unexpected php-fpm detection: %+v", detection)
 	}
 }
+
+func TestDetectProjectPorts(t *testing.T) {
+	swooleDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(swooleDir, "easyswoole"), []byte("#!/usr/bin/env php\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(swooleDir, "dev.php"),
+		[]byte("<?php return ['MAIN_SERVER' => ['LISTEN_ADDRESS' => '0.0.0.0', 'PORT' => 9507]];"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	detection, err := DetectProjectTemplate(swooleDir)
+	if err != nil {
+		t.Fatalf("detect easyswoole failed: %v", err)
+	}
+	if detection.DetectedPort != 9507 {
+		t.Fatalf("easyswoole port = %d, want 9507", detection.DetectedPort)
+	}
+	if detection.SuggestedName != filepath.Base(swooleDir) {
+		t.Fatalf("suggested name = %q, want %q", detection.SuggestedName, filepath.Base(swooleDir))
+	}
+
+	goZeroDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(goZeroDir, "go.mod"),
+		[]byte("module demo\nrequire github.com/zeromicro/go-zero v1.6.0\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(goZeroDir, "etc"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(goZeroDir, "etc", "demo-api.yaml"),
+		[]byte("Name: demo-api\nHost: 0.0.0.0\nPort: 8888\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	detection, err = DetectProjectTemplate(goZeroDir)
+	if err != nil {
+		t.Fatalf("detect go-zero failed: %v", err)
+	}
+	if detection.DetectedPort != 8888 {
+		t.Fatalf("go-zero port = %d, want 8888", detection.DetectedPort)
+	}
+	if detection.ProjectName != "Go 项目（go-zero）" {
+		t.Fatalf("unexpected go-zero project name: %q", detection.ProjectName)
+	}
+	if port := extractGoZeroPort([]byte("Name: demo-rpc\nListenOn: 0.0.0.0:9090\n")); port != 9090 {
+		t.Fatalf("ListenOn port = %d, want 9090", port)
+	}
+}

@@ -19,6 +19,7 @@ type NotifySettingsView struct {
 	URLs           []string `json:"urls"`
 	Template       string   `json:"template"`
 	CIURLTemplate  string   `json:"ci_url_template"`
+	ConsoleURL     string   `json:"console_url"`
 	TimeoutSeconds int      `json:"timeout_seconds"`
 }
 
@@ -79,6 +80,7 @@ type SaveNotifySettingsRequest struct {
 	URLs           []string `json:"urls"`
 	Template       string   `json:"template"`
 	CIURLTemplate  string   `json:"ci_url_template"`
+	ConsoleURL     string   `json:"console_url"`
 	TimeoutSeconds int      `json:"timeout_seconds"`
 }
 
@@ -138,6 +140,7 @@ func (s *SettingsService) Get() *SettingsView {
 			URLs:           urls,
 			Template:       cfg.Notify.Template,
 			CIURLTemplate:  cfg.Notify.CIURLTemplate,
+			ConsoleURL:     cfg.Notify.ConsoleURL,
 			TimeoutSeconds: notifyTimeout,
 		},
 		Templates: config.GetServiceTemplates(),
@@ -298,14 +301,25 @@ func (s *SettingsService) TestNotify(ctx context.Context, req *SaveNotifySetting
 	testCfg := cfg
 	testCfg.Enabled = true
 
+	consoleBase := consoleBaseURLFromContext(ctx)
+	if consoleBase == "" {
+		consoleBase = resolveConsoleBaseURL(ctx)
+	}
+	if cfg.ConsoleURL != "" {
+		consoleBase = cfg.ConsoleURL
+	}
+
 	data := NotifyData{
 		ServiceId:    0,
 		ServiceName:  "测试服务",
+		Port:         9507,
 		Branch:       "dev",
 		CommitSha:    "test1234567890",
 		CommitShort:  "test1234",
+		CommitAuthor: "测试用户",
 		ProjectPath:  "owner/repo",
 		ProjectUrl:   "https://github.com/owner/repo",
+		ConsoleUrl:   buildServiceConsoleURL(consoleBase, 0),
 		ReleaseNotes: "测试发版说明",
 		Action:       "restart",
 		Status:       "success",
@@ -375,12 +389,17 @@ func buildNotifyConfig(req *SaveNotifySettingsRequest) (config.NotifyConfig, err
 			return config.NotifyConfig{}, common.NewBusinessError(common.ErrCodeInvalidParam, "CI地址模板格式错误: "+err.Error())
 		}
 	}
+	consoleURL, err := normalizeConsoleURL(req.ConsoleURL)
+	if err != nil {
+		return config.NotifyConfig{}, common.NewBusinessError(common.ErrCodeInvalidParam, err.Error())
+	}
 
 	return config.NotifyConfig{
 		Enabled:       req.Enabled,
 		URLs:          urls,
 		Template:      strings.TrimSpace(req.Template),
 		CIURLTemplate: ciURLTemplate,
+		ConsoleURL:    consoleURL,
 		Timeout:       time.Duration(timeoutSeconds) * time.Second,
 	}, nil
 }
