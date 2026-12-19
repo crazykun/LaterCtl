@@ -223,6 +223,13 @@
             </div>
 
             <div class="field-row">
+                <label class="field-label">服务管理访问地址</label>
+                <input type="text" id="notify_console_url" class="layui-input"
+                    placeholder="http://192.0.2.10:10000/">
+                <div class="field-hint">用于通知中的「服务管理：链接」跳转地址，点击后会定位到当前服务；留空时自动使用触发请求的访问地址。</div>
+            </div>
+
+            <div class="field-row">
                 <label class="field-label">CI 地址模板</label>
                 <input type="text" id="notify_ci_url_template" class="layui-input"
                     placeholder="https://github.com/{{.ProjectPath}}/commit/{{.CommitSha}}/checks">
@@ -234,7 +241,7 @@
                 <textarea id="notify_template" class="layui-textarea" rows="9"
                     placeholder="留空使用默认模板"></textarea>
                 <div class="field-hint">
-                    使用 Go text/template 语法，可用变量：TaskId、TaskUrl、ProjectPath、ProjectUrl、ReleaseNotes、CommitSha、CommitShort、ServiceId、ServiceName、Ref、Branch、Action、ActionText、Status、StatusText、Updated、Error、Output、CommandOutput、Time。
+                    使用 Go text/template 语法，可用变量：ServiceName、Port、ProjectUrl、ConsoleUrl、ProjectPath、ReleaseNotes、CommitAuthor、CommitSha、CommitShort、ServiceId、Ref、Branch、TaskId、TaskUrl、Action、ActionText、Status、StatusText、Updated、Error、Output、CommandOutput、Time。
                 </div>
             </div>
 
@@ -353,6 +360,7 @@
                 urls: urls,
                 template: $('#notify_template').val(),
                 ci_url_template: $.trim($('#notify_ci_url_template').val()),
+                console_url: $.trim($('#notify_console_url').val()),
                 timeout_seconds: parseInt($('#notify_timeout').val(), 10) || 5
             };
         }
@@ -484,6 +492,7 @@
                     $('#notify_urls').val((notify.urls || []).join('\n'));
                     $('#notify_template').val(notify.template || '');
                     $('#notify_ci_url_template').val(notify.ci_url_template || '');
+                    $('#notify_console_url').val(notify.console_url || '');
                     $('#notify_timeout').val(notify.timeout_seconds || 5);
 
                     $('#templateList').empty();
