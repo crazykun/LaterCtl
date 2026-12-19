@@ -9,7 +9,7 @@
 </head>
 
 <body>
-    <div style="width: 90%; left: 5%;position: absolute;top: 30px;">
+    <div style="width: 94%; margin: 20px auto;">
         <blockquote class="layui-elem-quote layui-text">
             服务管理
             <a class="layui-btn layui-btn-xs layui-btn-primary" href="/settings"
@@ -204,23 +204,20 @@
             //第一个实例
             table.render({
                 elem: '#demo'
-                , height: 800
+                , height: 'full-140'
                 , url: base_url + 'service/all' //数据接口
                 , page: false //开启分页
                 , cols: [[ //表头
-                    { field: 'id', title: 'ID', width: "2%", sort: true}
-                    , { field: 'title', title: '中文名称' }
-                    , { field: 'name', title: '英文标识' }
-                    , { field: 'dir', title: '目录' }
-                    , { field: 'cmd_start', title: '启动' }
-                    , { field: 'cmd_stop', title: '关闭' }
-                    , { field: 'cmd_restart', title: '重启' }
-                    , { field: 'port', title: '端口', sort: true }
-                    , { field: 'status', title: '状态', width:"2%", templet: function (d) { return d.status == 1 ? '<i class="layui-icon layui-icon-play" style="color: #16baaa; font-size:24px" title="运行中"></i>' : '<i class="layui-icon layui-icon-pause" style="font-size: 24px; color: red;" title="停止"></i>' }}
-                    , { field: 'pid', title: 'pid' }
-                    , { field: 'process', title: '进程' }
+                    { field: 'id', title: 'ID', width: 70, sort: true}
+                    , { field: 'title', title: '项目', minWidth: 170, templet: function (d) { return '<div>' + escapeHtml(d.title || d.name) + '</div><div style="color:#999;font-size:12px;">' + escapeHtml(d.name) + '</div>'; } }
+                    , { field: 'dir', title: '目录', minWidth: 200 }
+                    , { field: 'port', title: '端口', width: 90, sort: true }
+                    , { field: 'status', title: '状态', width: 90, align: 'center', templet: function (d) { return d.status == 1 ? '<span style="color:#16baaa;font-weight:600;">运行中</span>' : '<span style="color:#ff5722;font-weight:600;">已停止</span>'; } }
+                    , { field: 'pid', title: 'PID', width: 90 }
+                    , { field: 'webhook_branch', title: 'Webhook分支', width: 115, templet: function (d) { return escapeHtml(d.webhook_branch || 'dev'); } }
+                    , { field: 'auto_restart', title: '更新后重启', width: 110, align: 'center', templet: function (d) { return d.auto_restart ? '<span style="color:#16baaa;">是</span>' : '<span style="color:#999;">否</span>'; } }
                     , { field: 'remark', title: '备注' }
-                    , { title: '操作', toolbar: '#bar', minWidth: 140}
+                    , { title: '操作', toolbar: '#bar', fixed: 'right', width: 330}
                 ]]
             });
             //工具条事件
@@ -228,6 +225,19 @@
                 var data = obj.data;
                 var layEvent = obj.event;
                 var tr = obj.tr;
+                if ('start' == layEvent || 'stop' == layEvent || 'restart' == layEvent) {
+                    var actionNames = { start: '启动', stop: '停止', restart: '重启' };
+                    layer.confirm('确定' + actionNames[layEvent] + '吗？', function (index) {
+                        operation(index, data.id, 'cmd/' + layEvent + '/');
+                    });
+                    return;
+                }
+                if ('updateCode' == layEvent) {
+                    layer.confirm('确定拉取并更新代码吗？', function (index) {
+                        operation(index, data.id, 'cmd/update/');
+                    });
+                    return;
+                }
                 if ('copyWebhook' == layEvent) {
                     var webhookUrl = buildServiceWebhookUrl(data);
                     if (!webhookUrl) {
@@ -288,6 +298,12 @@
                             '    </div>\n' +
                             '  </div>' +
                             '  <div class="layui-form-item">\n' +
+                            '    <label class="layui-form-label">更新后重启</label>\n' +
+                            '    <div class="layui-input-inline" style="line-height:38px;">\n' +
+                            '      <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="u_auto_restart" ' + (data.auto_restart ? 'checked' : '') + '><span>更新代码后自动重启</span></label>\n' +
+                            '    </div>\n' +
+                            '  </div>' +
+                            '  <div class="layui-form-item">\n' +
                             '    <label class="layui-form-label">备注</label>\n' +
                             '    <div class="layui-input-inline">\n' +
                             '      <input type="text"  class="layui-input" id="u_remark" value="' + escapeHtml(data.remark) + '">\n' +
@@ -327,17 +343,8 @@
                         elem: this, // 触发事件的 DOM 对象
                         show: true, // 外部事件触发即显示
                         data: [{
-                            title: '启动',
-                            id: 'start'
-                        }, {
-                            title: '关闭',
-                            id: 'stop'
-                        }, {
-                            title: '重启',
-                            id: 'restart'
-                        }, {
                             title: '强制重启',
-                            id: 'restart'
+                            id: 'force_restart'
                         }, {
                             title: '强杀',
                             id: 'kill'
@@ -346,28 +353,14 @@
                             id: 'del'
                         }],
                         click: function (menudata) {
-                            if ('detail' == menudata.id) {
-                                layer.msg('查看操作，当前行 ID:' + data.id);
-                            } else if (menudata.id === 'del') {
+                            if (menudata.id === 'del') {
                                 layer.confirm('确定删除吗？', function (index) {
                                     //点击确认时执行
                                     operation(index, data.id, 'service/delete/');                               
                                 });
-                            } else if ('start' == menudata.id) {
-                                layer.confirm('确定执行启动命令吗？', function (index) {
-                                    operation(index, data.id, 'cmd/start/');                              
-                                });
-                            } else if ('stop' == menudata.id) {
-                                layer.confirm('确定执行停止命令吗？', function (index) {
-                                    operation(index, data.id, 'cmd/stop/');
-                                });
-                            } else if ('restart' == menudata.id) {
-                                layer.confirm('确定重启吗？', function (index) {
-                                    operation(index, data.id, 'cmd/restart/');
-                                });
-                            } else if ('focred_restart' == menudata.id) {
+                            } else if ('force_restart' == menudata.id) {
                                 layer.confirm('确定强制重启吗？', function (index) {
-                                    operation(index, data.id, 'cmd/forcedRestart/');
+                                    operation(index, data.id, 'cmd/force-restart/');
                                 });
                             } else if ('kill' == menudata.id) {
                                 layer.confirm('确定强制关闭吗？', function (index) {
@@ -434,6 +427,12 @@
                     '    </div>\n' +
                     '  </div>' +
                     '  <div class="layui-form-item">\n' +
+                    '    <label class="layui-form-label">更新后重启</label>\n' +
+                    '    <div class="layui-input-inline" style="line-height:38px;">\n' +
+                    '      <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="i_auto_restart" checked><span>更新代码后自动重启</span></label>\n' +
+                    '    </div>\n' +
+                    '  </div>' +
+                    '  <div class="layui-form-item">\n' +
                     '    <label class="layui-form-label">备注</label>\n' +
                     '    <div class="layui-input-inline">\n' +
                     '      <input type="text"  class="layui-input" id="i_remark" value="">\n' +
@@ -473,10 +472,11 @@
             var remark = $("#i_remark").val();
             var webhook_branch = $("#i_webhook_branch").val();
             var notify_urls = $("#i_notify_urls").val();
+            var auto_restart = $("#i_auto_restart").is(':checked');
             $.ajax({
                 url: base_url + 'service/add',
                 type: 'POST',
-                data: JSON.stringify({ "title": title, "name": name, "dir": dir, "cmd_start": cmd_start, "cmd_stop": cmd_stop, "cmd_restart": cmd_restart, "port": parseInt(port), "remark": remark, "webhook_branch": webhook_branch, "notify_urls": notify_urls }),
+                data: JSON.stringify({ "title": title, "name": name, "dir": dir, "cmd_start": cmd_start, "cmd_stop": cmd_stop, "cmd_restart": cmd_restart, "port": parseInt(port), "remark": remark, "webhook_branch": webhook_branch, "notify_urls": notify_urls, "auto_restart": auto_restart }),
                 contentType: 'application/json',
                 success: function (r) {
                     if (r.code == 0) {
@@ -500,10 +500,11 @@
             var remark = $("#u_remark").val();
             var webhook_branch = $("#u_webhook_branch").val();
             var notify_urls = $("#u_notify_urls").val();
+            var auto_restart = $("#u_auto_restart").is(':checked');
             $.ajax({
                 url: base_url + 'service/update',
                 type: 'POST',
-                data: JSON.stringify({ "id": parseInt(id), "title": title, "name": name, "dir": dir, "cmd_start": cmd_start, "cmd_stop": cmd_stop, "cmd_restart": cmd_restart, "port": parseInt(port), "remark": remark, "webhook_branch": webhook_branch, "notify_urls": notify_urls }),
+                data: JSON.stringify({ "id": parseInt(id), "title": title, "name": name, "dir": dir, "cmd_start": cmd_start, "cmd_stop": cmd_stop, "cmd_restart": cmd_restart, "port": parseInt(port), "remark": remark, "webhook_branch": webhook_branch, "notify_urls": notify_urls, "auto_restart": auto_restart }),
                 contentType: 'application/json',
                 success: function (r) {
                     if (r.code == 0) {
@@ -516,22 +517,32 @@
         }
 
         function operation(index, id, cmd) {
+            var loading = layer.load(2);
             $.ajax({
                 url: base_url + cmd + id,
                 type: 'POST',
                 success: function (r) {
                     if (r.code == 0) {
-                        location.reload();
+                        layer.msg('操作成功', { icon: 1, time: 800 }, function () {
+                            location.reload();
+                        });
                     } else {
                         layer.alert(r.msg)
                     }
+                },
+                complete: function () {
+                    layer.close(loading);
                 }
             })
             layer.close(index);
         }
     </script>
     <script type="text/html" id="bar">
-        <a class="layui-btn layui-btn-xs" lay-event="edit">编辑</a>
+        <a class="layui-btn layui-btn-xs" lay-event="start">启动</a>
+        <a class="layui-btn layui-btn-xs layui-btn-warm" lay-event="stop">停止</a>
+        <a class="layui-btn layui-btn-xs" lay-event="restart">重启</a>
+        <a class="layui-btn layui-btn-xs layui-btn-normal" lay-event="updateCode">更新</a>
+        <a class="layui-btn layui-btn-xs layui-btn-primary" lay-event="edit">编辑</a>
         <a class="layui-btn layui-btn-xs layui-btn-normal" lay-event="copyWebhook">Webhook</a>
         <a class="layui-btn layui-btn-xs" lay-event="more">
             更多 
