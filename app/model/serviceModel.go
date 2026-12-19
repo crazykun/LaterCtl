@@ -2,6 +2,7 @@ package model
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -16,11 +17,12 @@ type ServiceModel struct {
 	CmdStop         string    `json:"cmd_stop" gorm:"type:text"`
 	CmdRestart      string    `json:"cmd_restart" gorm:"type:text"`
 	PreRestartCmd   string    `json:"pre_restart_cmd" gorm:"type:varchar(500)"`
-	Port            int64     `json:"port" gorm:"not null;uniqueIndex" binding:"required,min=1,max=65535"`
-	HealthCheckUrl  string    `json:"health_check_url" gorm:"type:varchar(500)"` // 健康检查URL
-	AutoRestart     bool      `json:"auto_restart" gorm:"default:false"`         // 是否自动重启
-	MaxRestartCount int       `json:"max_restart_count" gorm:"default:3"`        // 最大重启次数
-	RestartInterval int       `json:"restart_interval" gorm:"default:30"`        // 重启间隔(秒)
+	Port            int64     `json:"port" gorm:"not null" binding:"min=0,max=65535"`
+	HealthCheckUrl  string    `json:"health_check_url" gorm:"type:varchar(500)"`                // 健康检查URL
+	AutoRestart     bool      `json:"auto_restart" gorm:"default:false"`                        // 是否自动重启
+	NotifyEnabled   *bool     `json:"notify_enabled" gorm:"type:tinyint(1);not null;default:1"` // 是否发送更新通知
+	MaxRestartCount int       `json:"max_restart_count" gorm:"default:3"`                       // 最大重启次数
+	RestartInterval int       `json:"restart_interval" gorm:"default:30"`                       // 重启间隔(秒)
 	Remark          string    `json:"remark" gorm:"type:text"`
 	WebhookToken    string    `json:"webhook_token" gorm:"type:varchar(100);not null;default:''"`
 	WebhookBranch   string    `json:"webhook_branch" gorm:"type:varchar(100);not null;default:'dev'"`
@@ -40,6 +42,18 @@ func (s ServiceModel) TableName() string {
 	return "ctl_service"
 }
 
+// IsCommandless 是否为无需进程管理的项目（如 PHP-FPM，启动/停止/重启命令均为空）
+func (s *ServiceModel) IsCommandless() bool {
+	return strings.TrimSpace(s.CmdStart) == "" &&
+		strings.TrimSpace(s.CmdStop) == "" &&
+		strings.TrimSpace(s.CmdRestart) == ""
+}
+
+// NotificationsEnabled 是否发送更新通知，未设置时默认开启
+func (s *ServiceModel) NotificationsEnabled() bool {
+	return s.NotifyEnabled == nil || *s.NotifyEnabled
+}
+
 // Validate 验证服务模型数据
 func (s *ServiceModel) Validate() error {
 	if s.Name == "" {
@@ -48,7 +62,10 @@ func (s *ServiceModel) Validate() error {
 	if s.Dir == "" {
 		return fmt.Errorf("工作目录不能为空")
 	}
-	if s.Port <= 0 || s.Port > 65535 {
+	if s.Port < 0 || s.Port > 65535 {
+		return fmt.Errorf("端口号必须在0-65535之间")
+	}
+	if !s.IsCommandless() && s.Port <= 0 {
 		return fmt.Errorf("端口号必须在1-65535之间")
 	}
 	return nil

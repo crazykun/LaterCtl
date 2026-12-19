@@ -105,12 +105,7 @@ func serviceBindingError(err error) error {
 			case "CmdStart":
 				return common.NewBusinessError(common.ErrCodeInvalidParam, "启动命令不能为空")
 			case "Port":
-				switch item.Tag() {
-				case "required":
-					return common.NewBusinessError(common.ErrCodeInvalidParam, "端口不能为空")
-				case "min", "max":
-					return common.NewBusinessError(common.ErrCodeInvalidParam, "端口必须在 1-65535 之间")
-				}
+				return common.NewBusinessError(common.ErrCodeInvalidParam, "端口必须在 0-65535 之间（PHP-FPM 项目可留空）")
 			}
 		}
 		return common.NewBusinessError(common.ErrCodeInvalidParam, "服务参数校验失败")
