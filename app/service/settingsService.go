@@ -17,6 +17,7 @@ import (
 type NotifySettingsView struct {
 	Enabled        bool     `json:"enabled"`
 	URLs           []string `json:"urls"`
+	TitleTemplate  string   `json:"title_template"`
 	Template       string   `json:"template"`
 	CIURLTemplate  string   `json:"ci_url_template"`
 	ConsoleURL     string   `json:"console_url"`
@@ -78,6 +79,7 @@ type SaveDatabaseSettingsRequest struct {
 type SaveNotifySettingsRequest struct {
 	Enabled        bool     `json:"enabled"`
 	URLs           []string `json:"urls"`
+	TitleTemplate  string   `json:"title_template"`
 	Template       string   `json:"template"`
 	CIURLTemplate  string   `json:"ci_url_template"`
 	ConsoleURL     string   `json:"console_url"`
@@ -112,6 +114,14 @@ func (s *SettingsService) Get() *SettingsView {
 	if notifyTimeout <= 0 {
 		notifyTimeout = 5
 	}
+	notifyTitleTemplate := strings.TrimSpace(cfg.Notify.TitleTemplate)
+	if notifyTitleTemplate == "" {
+		notifyTitleTemplate = defaultNotifyTitleTemplate
+	}
+	notifyTemplate := cfg.Notify.Template
+	if strings.TrimSpace(notifyTemplate) == "" {
+		notifyTemplate = defaultNotifyTemplate
+	}
 
 	dbCfg := cfg.Database["default"]
 	return &SettingsView{
@@ -138,7 +148,8 @@ func (s *SettingsService) Get() *SettingsView {
 		Notify: NotifySettingsView{
 			Enabled:        cfg.Notify.Enabled,
 			URLs:           urls,
-			Template:       cfg.Notify.Template,
+			TitleTemplate:  notifyTitleTemplate,
+			Template:       notifyTemplate,
 			CIURLTemplate:  cfg.Notify.CIURLTemplate,
 			ConsoleURL:     cfg.Notify.ConsoleURL,
 			TimeoutSeconds: notifyTimeout,
@@ -383,6 +394,19 @@ func buildNotifyConfig(req *SaveNotifySettingsRequest) (config.NotifyConfig, err
 		return config.NotifyConfig{}, common.NewBusinessError(common.ErrCodeInvalidParam, "通知超时时间不能超过300秒")
 	}
 
+	titleTemplate := strings.TrimSpace(req.TitleTemplate)
+	if titleTemplate != "" {
+		if _, err := template.New("notify_title").Parse(titleTemplate); err != nil {
+			return config.NotifyConfig{}, common.NewBusinessError(common.ErrCodeInvalidParam, "标题模板格式错误: "+err.Error())
+		}
+	}
+	templateText := strings.TrimSpace(req.Template)
+	if templateText != "" {
+		if _, err := template.New("notify").Parse(templateText); err != nil {
+			return config.NotifyConfig{}, common.NewBusinessError(common.ErrCodeInvalidParam, "消息模板格式错误: "+err.Error())
+		}
+	}
+
 	ciURLTemplate := strings.TrimSpace(req.CIURLTemplate)
 	if ciURLTemplate != "" {
 		if _, err := template.New("ci_url").Parse(ciURLTemplate); err != nil {
@@ -397,7 +421,8 @@ func buildNotifyConfig(req *SaveNotifySettingsRequest) (config.NotifyConfig, err
 	return config.NotifyConfig{
 		Enabled:       req.Enabled,
 		URLs:          urls,
-		Template:      strings.TrimSpace(req.Template),
+		TitleTemplate: titleTemplate,
+		Template:      templateText,
 		CIURLTemplate: ciURLTemplate,
 		ConsoleURL:    consoleURL,
 		Timeout:       time.Duration(timeoutSeconds) * time.Second,

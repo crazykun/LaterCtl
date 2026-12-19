@@ -149,12 +149,68 @@ func TestPullProject(t *testing.T) {
 		t.Fatalf("file content = %q, want v2", string(data))
 	}
 
-	releaseNotes := svc.recentCommitMessages(ctx, work, 2)
-	if releaseNotes != "update；init" {
-		t.Fatalf("recentCommitMessages = %q, want update；init", releaseNotes)
+	releaseNotes := svc.releaseNotes(ctx, work)
+	if releaseNotes != "update" {
+		t.Fatalf("releaseNotes = %q, want update", releaseNotes)
 	}
 	author := svc.lastCommitAuthor(ctx, work)
 	if author != "test" {
 		t.Fatalf("lastCommitAuthor = %q, want test", author)
+	}
+}
+
+func TestExtractMergeBranch(t *testing.T) {
+	cases := map[string]string{
+		"Merge branch 'feature/daily_20261202_订阅会员1.2' into dev":   "feature/daily_20261202_订阅会员1.2",
+		"Merge branch 'feature/x' into 'main'":                     "feature/x",
+		"Merge remote-tracking branch 'origin/feature/y' into dev": "feature/y",
+		"Merge pull request #14 from owner/feature/z":              "feature/z",
+		"普通提交": "",
+		"":     "",
+	}
+	for subject, want := range cases {
+		if got := extractMergeBranch(subject); got != want {
+			t.Errorf("extractMergeBranch(%q) = %q, want %q", subject, got, want)
+		}
+	}
+}
+
+func TestReleaseNotesForMergeCommit(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+
+	dir := t.TempDir()
+	runTestGit(t, dir, "init")
+	runTestGit(t, dir, "symbolic-ref", "HEAD", "refs/heads/main")
+	runTestGit(t, dir, "config", "user.email", "test@example.com")
+	runTestGit(t, dir, "config", "user.name", "test")
+	if err := os.WriteFile(filepath.Join(dir, "base.txt"), []byte("base\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	runTestGit(t, dir, "add", ".")
+	runTestGit(t, dir, "commit", "-m", "初始提交")
+
+	branch := "feature/daily_20261202_订阅会员1.2"
+	runTestGit(t, dir, "checkout", "-b", branch)
+	if err := os.WriteFile(filepath.Join(dir, "feature.txt"), []byte("feature\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	runTestGit(t, dir, "add", ".")
+	runTestGit(t, dir, "commit", "-m", "接口参数防注入")
+
+	runTestGit(t, dir, "checkout", "main")
+	if err := os.WriteFile(filepath.Join(dir, "main.txt"), []byte("main\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	runTestGit(t, dir, "add", ".")
+	runTestGit(t, dir, "commit", "-m", "主干其他变更")
+	runTestGit(t, dir, "merge", "--no-ff", branch, "-m", "Merge branch '"+branch+"' into main")
+
+	svc := &WebhookService{}
+	got := svc.releaseNotes(context.Background(), dir)
+	want := "接口参数防注入（" + branch + "）"
+	if got != want {
+		t.Fatalf("releaseNotes = %q, want %q", got, want)
 	}
 }
