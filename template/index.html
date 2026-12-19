@@ -7,28 +7,91 @@
     <title>服务管理</title>
     <link href="//unpkg.com/layui@2.9.8/dist/css/layui.css" rel="stylesheet">
     <style>
+        :root {
+            --primary: #10b981;
+            --primary-dark: #059669;
+            --bg: #f8fafc;
+            --card: #ffffff;
+            --border: #eef0f4;
+            --text: #0f172a;
+            --text-secondary: #475569;
+            --muted: #64748b;
+            --danger: #ef4444;
+            --warning: #f59e0b;
+        }
         body {
-            background: #f5f7fa;
+            background: var(--bg);
             padding: 20px 0 40px;
+            color: var(--text);
         }
         .page-wrap {
             width: 96%;
-            max-width: 1500px;
+            max-width: 1560px;
             margin: 0 auto;
         }
         .page-header {
             display: flex;
             align-items: center;
             justify-content: space-between;
-            margin-bottom: 16px;
+            gap: 16px;
+            margin-bottom: 18px;
         }
         .page-header h2 {
             margin: 0;
-            font-size: 22px;
+            font-size: 23px;
+            font-weight: 700;
+            letter-spacing: .3px;
+            color: var(--text);
+        }
+        .page-subtitle {
+            margin: 5px 0 0;
+            color: var(--muted);
+            font-size: 13px;
+        }
+        .page-subtitle b {
+            color: var(--primary-dark);
             font-weight: 600;
         }
+        .page-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-shrink: 0;
+        }
         .page-actions .layui-btn {
-            margin-left: 8px;
+            margin-left: 0;
+            border-radius: 8px;
+            height: 34px;
+            line-height: 34px;
+            padding: 0 13px;
+            font-size: 13px;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            transition: all .16s ease;
+        }
+        .page-actions .layui-btn i {
+            font-size: 14px;
+        }
+        .page-actions .btn-ghost {
+            background: var(--card);
+            color: var(--text-secondary);
+            border: 1px solid #e2e8f0;
+        }
+        .page-actions .btn-ghost:hover {
+            color: var(--primary-dark);
+            border-color: #a7f3d0;
+            background: #f0fdf9;
+        }
+        .page-actions .btn-primary {
+            background: var(--primary);
+            border: 1px solid var(--primary);
+            color: #fff;
+            box-shadow: 0 2px 6px rgba(16, 185, 129, .25);
+        }
+        .page-actions .btn-primary:hover {
+            background: var(--primary-dark);
+            border-color: var(--primary-dark);
         }
         .stat-cards {
             display: grid;
@@ -37,108 +100,528 @@
             margin-bottom: 14px;
         }
         .stat-card {
-            background: #fff;
-            border-radius: 8px;
-            padding: 14px 18px;
-            box-shadow: 0 2px 8px rgba(0, 0, 0, .05);
+            position: relative;
+            overflow: hidden;
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 15px 18px 15px 21px;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, .04);
             display: flex;
             align-items: center;
             justify-content: space-between;
+            transition: transform .18s ease, box-shadow .18s ease;
+        }
+        .stat-card::before {
+            content: "";
+            position: absolute;
+            left: 0;
+            top: 14px;
+            bottom: 14px;
+            width: 3px;
+            border-radius: 0 3px 3px 0;
+            background: #94a3b8;
+        }
+        .stat-card:first-child::before { background: #60a5fa; }
+        .stat-running::before { background: var(--primary); }
+        .stat-stopped::before { background: #fb923c; }
+        .stat-auto::before { background: #34d399; }
+        .stat-card:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 6px 16px rgba(15, 23, 42, .07);
         }
         .stat-label {
-            color: #666;
+            color: var(--muted);
             font-size: 13px;
         }
         .stat-value {
-            font-size: 24px;
+            font-size: 30px;
             font-weight: 700;
+            line-height: 1.25;
+            margin-top: 2px;
+            color: var(--text);
+            font-variant-numeric: tabular-nums;
+            letter-spacing: -.5px;
         }
-        .stat-running .stat-value { color: #16baaa; }
-        .stat-stopped .stat-value { color: #ff5722; }
-        .stat-auto .stat-value { color: #16b777; }
+        .stat-icon {
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 21px;
+            margin-left: 12px;
+            flex-shrink: 0;
+        }
+        .stat-icon-total { background: #eff6ff; color: #3b82f6; }
+        .stat-icon-running { background: #ecfdf5; color: #10b981; }
+        .stat-icon-stopped { background: #fff7ed; color: #f97316; }
+        .stat-icon-auto { background: #f0fdf4; color: #16a34a; }
+        .stat-running .stat-value { color: var(--primary-dark); }
+        .stat-stopped .stat-value { color: #ea580c; }
+        .stat-auto .stat-value { color: #16a34a; }
         .toolbar-panel {
-            background: #fff;
-            border-radius: 8px;
-            padding: 14px 16px;
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 12px 14px;
             margin-bottom: 14px;
-            box-shadow: 0 2px 8px rgba(0, 0, 0, .05);
+            box-shadow: 0 2px 8px rgba(15, 23, 42, .04);
             display: flex;
             flex-wrap: wrap;
             gap: 10px;
             align-items: center;
+            justify-content: space-between;
+        }
+        .toolbar-left,
+        .toolbar-right,
+        .batch-actions {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .toolbar-right {
+            margin-left: auto;
         }
         .toolbar-panel .layui-input,
         .toolbar-panel select.layui-input {
             height: 36px;
+            border-radius: 8px;
+            border-color: #e2e8f0;
+            color: var(--text-secondary);
+            transition: border-color .15s ease, box-shadow .15s ease;
         }
-        .toolbar-search {
-            width: 260px;
+        .toolbar-panel .layui-input:focus,
+        .toolbar-panel select.layui-input:focus {
+            border-color: var(--primary) !important;
+            box-shadow: 0 0 0 2px rgba(16, 185, 129, .12);
+        }
+        .toolbar-panel .layui-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            border-radius: 8px;
+            height: 36px;
+            line-height: 36px;
+            padding: 0 13px;
+            font-size: 13px;
+            transition: all .16s ease;
+        }
+        .toolbar-panel .layui-btn i {
+            font-size: 13px;
+        }
+        .search-input-wrap {
+            position: relative;
+            width: 250px;
+        }
+        .search-input-wrap .layui-icon-search {
+            position: absolute;
+            left: 11px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: #94a3b8;
+            font-size: 14px;
+            pointer-events: none;
+        }
+        .search-input-wrap .layui-input {
+            width: 100%;
+            padding-left: 32px;
+            background: #f8fafc;
+        }
+        .search-input-wrap .layui-input:focus {
+            background: #fff;
         }
         .toolbar-status {
-            width: 130px;
+            width: 128px;
+            background: #f8fafc;
         }
-        .toolbar-spacer {
-            flex: 1;
+        .btn-refresh {
+            background: #fff !important;
+            color: var(--text-secondary) !important;
+            border: 1px solid #e2e8f0 !important;
+        }
+        .btn-refresh:hover {
+            color: var(--primary-dark) !important;
+            border-color: #a7f3d0 !important;
+            background: #f0fdf9 !important;
         }
         .toolbar-divider {
             width: 1px;
             height: 22px;
-            background: #e2e2e2;
-            margin: 0 4px;
+            background: #e7ecf2;
+            margin: 0 2px;
         }
         .batch-label {
-            color: #666;
+            color: var(--muted);
             font-size: 13px;
+            white-space: nowrap;
+            padding: 0 4px;
         }
         .batch-label b {
-            color: #16b777;
+            display: inline-block;
+            min-width: 16px;
+            text-align: center;
+            color: var(--primary-dark);
+            font-weight: 700;
         }
-        .toolbar-panel .layui-btn[disabled] {
-            opacity: .5;
+        .toolbar-right .layui-btn[disabled] {
+            background: #f1f5f9 !important;
+            color: #94a3b8 !important;
+            border: 1px solid #e2e8f0 !important;
+            opacity: 1;
             cursor: not-allowed;
+            box-shadow: none;
         }
+        .toolbar-right .layui-btn:not([disabled]) {
+            box-shadow: 0 2px 6px rgba(15, 23, 42, .08);
+        }
+        .toolbar-right #batch_start_btn:not([disabled]) { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+        .toolbar-right #batch_start_btn:not([disabled]):hover { background: var(--primary); color: #fff; border-color: var(--primary); }
+        .toolbar-right #batch_stop_btn:not([disabled]) { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+        .toolbar-right #batch_stop_btn:not([disabled]):hover { background: #ef4444; color: #fff; border-color: #ef4444; }
+        .toolbar-right #batch_restart_btn:not([disabled]) { background: #f0fdfa; color: #0f766e; border: 1px solid #99f6e4; }
+        .toolbar-right #batch_restart_btn:not([disabled]):hover { background: #14b8a6; color: #fff; border-color: #14b8a6; }
+        .toolbar-right #batch_update_btn:not([disabled]) { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+        .toolbar-right #batch_update_btn:not([disabled]):hover { background: #3b82f6; color: #fff; border-color: #3b82f6; }
         .inline-check {
             display: inline-flex;
             align-items: center;
             gap: 6px;
             cursor: pointer;
             user-select: none;
+            color: var(--text-secondary);
+            font-size: 13px;
         }
         .inline-check input {
             width: 15px;
             height: 15px;
+            accent-color: var(--primary);
+        }
+        .switch-label {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            cursor: pointer;
+            user-select: none;
+            color: var(--muted);
+            font-size: 12px;
+            white-space: nowrap;
+        }
+        .switch-label input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+            position: absolute;
+        }
+        .switch-slider {
+            position: relative;
+            width: 32px;
+            height: 18px;
+            border-radius: 9px;
+            background: #cbd5e1;
+            transition: background .18s ease;
+            flex-shrink: 0;
+        }
+        .switch-slider::after {
+            content: "";
+            position: absolute;
+            left: 2px;
+            top: 2px;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: #fff;
+            box-shadow: 0 1px 2px rgba(15, 23, 42, .2);
+            transition: transform .18s ease;
+        }
+        .switch-label input:checked + .switch-slider {
+            background: var(--primary);
+        }
+        .switch-label input:checked + .switch-slider::after {
+            transform: translateX(14px);
         }
         .table-panel {
-            background: #fff;
-            border-radius: 8px;
-            padding: 6px 8px;
-            box-shadow: 0 2px 8px rgba(0, 0, 0, .05);
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 10px 12px 12px;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, .04);
         }
         .force-update-hint {
-            margin: 4px 4px 8px;
-            padding: 8px 12px;
-            background: #fff7e6;
-            border: 1px solid #ffe7ba;
-            border-radius: 4px;
-            color: #8c6a1f;
+            display: flex;
+            align-items: flex-start;
+            gap: 8px;
+            margin: 0 0 10px;
+            padding: 9px 12px;
+            background: #fffbeb;
+            border: 1px solid #fde68a;
+            border-radius: 8px;
+            color: #92400e;
             font-size: 12px;
-            line-height: 1.7;
+            line-height: 1.65;
+        }
+        .force-update-hint .hint-icon {
+            flex: 0 0 auto;
+            width: 18px;
+            height: 18px;
+            margin-top: 1px;
+            border-radius: 50%;
+            background: #fef3c7;
+            color: #d97706;
+            font-size: 12px;
+            font-weight: 700;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .force-update-hint .hint-body {
+            flex: 1;
+            min-width: 0;
+        }
+        .force-update-hint b {
+            color: #78350f;
+        }
+        .force-update-hint.collapsed .hint-text {
+            display: none;
+        }
+        .hint-toggle {
+            flex: 0 0 auto;
+            border: none;
+            background: transparent;
+            color: #b45309;
+            font-size: 12px;
+            cursor: pointer;
+            padding: 0 2px;
+            line-height: 18px;
+            white-space: nowrap;
+        }
+        .hint-toggle:hover {
+            color: #78350f;
+            text-decoration: underline;
+        }
+        .table-panel .layui-table-view {
+            border: none;
+            margin: 0;
+        }
+        .table-panel .layui-table-header {
+            border-radius: 6px;
+        }
+        .table-panel .layui-table thead tr {
+            background: #f8fafc;
+        }
+        .table-panel .layui-table-header th {
+            color: #64748b;
+            font-weight: 600;
+            border-color: var(--border);
+            font-size: 12px;
+        }
+        .table-panel .layui-table td {
+            border-color: #f1f5f9;
+            color: #334155;
+            font-size: 13px;
+        }
+        .table-panel .layui-table tbody tr {
+            transition: background .15s ease;
+        }
+        .table-panel .layui-table tbody tr:hover,
+        .table-panel .layui-table-hover {
+            background: #f8fafc !important;
+        }
+        .table-panel .layui-table-cell {
+            height: 44px;
+            line-height: 44px;
         }
         .project-name {
             font-weight: 600;
+            color: var(--text);
+            line-height: 1.5;
+            padding-top: 6px;
         }
         .project-name-sub {
-            color: #999;
+            color: #94a3b8;
             font-size: 12px;
-            margin-top: 2px;
+            line-height: 1.4;
+            margin-top: 1px;
+        }
+        .dir-cell {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            min-width: 0;
+            height: 44px;
+        }
+        .dir-text {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            color: #64748b;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 12px;
+        }
+        .copy-dir-btn {
+            flex: 0 0 auto;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 22px;
+            height: 22px;
+            border: none;
+            border-radius: 5px;
+            background: transparent;
+            color: #94a3b8;
+            cursor: pointer;
+            padding: 0;
+            opacity: .65;
+            transition: all .15s ease;
+        }
+        .copy-dir-btn:hover {
+            background: #ecfdf5;
+            color: var(--primary-dark);
+            opacity: 1;
+        }
+        .copy-dir-btn i {
+            font-size: 13px;
+        }
+        .pid-text {
+            color: #64748b;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 12px;
+        }
+        .port-pill {
+            display: inline-block;
+            padding: 0 8px;
+            height: 22px;
+            line-height: 22px;
+            border-radius: 5px;
+            background: #f1f5f9;
+            color: #475569;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 12px;
+        }
+        .branch-pill {
+            display: inline-block;
+            padding: 0 7px;
+            height: 22px;
+            line-height: 22px;
+            border-radius: 5px;
+            background: #eff6ff;
+            color: #3b82f6;
+            font-size: 12px;
         }
         .status-running {
-            color: #16baaa;
+            color: var(--primary-dark);
             font-weight: 600;
         }
         .status-stopped {
-            color: #ff5722;
+            color: #dc2626;
             font-weight: 600;
+        }
+        .status-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 2px 9px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: 600;
+            line-height: 20px;
+        }
+        .status-badge::before {
+            content: "";
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: currentColor;
+        }
+        .status-badge-running {
+            color: #059669;
+            background: #ecfdf5;
+        }
+        .status-badge-running::before {
+            animation: status-pulse 2.2s ease-out infinite;
+        }
+        .status-badge-stopped {
+            color: #dc2626;
+            background: #fef2f2;
+        }
+        @keyframes status-pulse {
+            0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, .35); }
+            70% { box-shadow: 0 0 0 5px rgba(16, 185, 129, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+        }
+        .badge {
+            display: inline-block;
+            padding: 0 8px;
+            height: 22px;
+            line-height: 22px;
+            border-radius: 5px;
+            font-size: 12px;
+        }
+        .badge-on { background: #ecfdf5; color: #059669; }
+        .badge-off { background: #f8fafc; color: #94a3b8; border: 1px solid #eef2f7; line-height: 20px; }
+        .badge-info { background: #eff6ff; color: #3b82f6; }
+        .remark-text { color: #94a3b8; font-size: 12px; }
+        .row-actions {
+            display: flex;
+            align-items: center;
+            gap: 2px;
+            flex-wrap: nowrap;
+            line-height: 1;
+            height: 44px;
+        }
+        .row-actions .row-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+            margin: 0;
+            padding: 0 7px;
+            height: 26px;
+            line-height: 26px;
+            font-size: 12px;
+            border-radius: 6px;
+            border: 1px solid transparent;
+            background: transparent;
+            color: #64748b;
+            cursor: pointer;
+            user-select: none;
+            transition: all .15s ease;
+            white-space: nowrap;
+        }
+        .row-actions .row-btn:hover {
+            background: #f1f5f9;
+            color: var(--text);
+        }
+        .row-actions .row-btn i {
+            font-size: 12px;
+        }
+        .row-actions .row-btn-start { color: #059669; }
+        .row-actions .row-btn-start:hover { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+        .row-actions .row-btn-stop { color: #dc2626; }
+        .row-actions .row-btn-stop:hover { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+        .row-actions .row-btn-restart { color: #0d9488; }
+        .row-actions .row-btn-restart:hover { background: #f0fdfa; color: #0f766e; border-color: #99f6e4; }
+        .row-actions .row-btn-update { color: #2563eb; }
+        .row-actions .row-btn-update:hover { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+        .row-actions .row-btn-more {
+            color: #64748b;
+            padding: 0 5px;
+        }
+        .row-actions .row-btn-more:hover {
+            background: #f1f5f9;
+            color: var(--text);
+        }
+        .row-actions .row-btn-more i {
+            font-size: 11px;
+        }
+        .layui-dropdown-menu li a {
+            font-size: 13px;
+            padding: 0 14px;
+        }
+        .layui-dropdown-menu {
+            border-radius: 8px !important;
         }
         .log-modal {
             padding: 16px;
@@ -265,11 +748,14 @@
 <body>
     <div class="page-wrap">
         <div class="page-header">
-            <h2>服务管理</h2>
+            <div>
+                <h2>服务管理</h2>
+                <p class="page-subtitle">共管理 <b id="header_service_total">0</b> 个服务节点 · 支持进程控制、代码更新、Webhook 自动部署与消息通知</p>
+            </div>
             <div class="page-actions">
-                <a class="layui-btn layui-btn-sm layui-btn-primary" href="/logs">操作日志</a>
-                <a class="layui-btn layui-btn-sm layui-btn-primary" href="/settings">配置面板</a>
-                <button class="layui-btn layui-btn-sm" id="add_btn">添加服务</button>
+                <a class="layui-btn layui-btn-sm btn-ghost" href="/logs"><i class="layui-icon layui-icon-log"></i>操作日志</a>
+                <a class="layui-btn layui-btn-sm btn-ghost" href="/settings"><i class="layui-icon layui-icon-set"></i>配置面板</a>
+                <button class="layui-btn layui-btn-sm btn-primary" id="add_btn"><i class="layui-icon layui-icon-add-1"></i>添加服务</button>
             </div>
         </div>
 
@@ -279,57 +765,72 @@
                     <div class="stat-label">服务总数</div>
                     <div class="stat-value" id="stat_total">0</div>
                 </div>
-                <i class="layui-icon layui-icon-app" style="font-size:30px;color:#a0cfff;"></i>
+                <div class="stat-icon stat-icon-total"><i class="layui-icon layui-icon-app"></i></div>
             </div>
             <div class="stat-card stat-running">
                 <div>
                     <div class="stat-label">运行中</div>
                     <div class="stat-value" id="stat_running">0</div>
                 </div>
-                <i class="layui-icon layui-icon-play" style="font-size:30px;color:#16baaa;"></i>
+                <div class="stat-icon stat-icon-running"><i class="layui-icon layui-icon-play"></i></div>
             </div>
             <div class="stat-card stat-stopped">
                 <div>
                     <div class="stat-label">已停止</div>
                     <div class="stat-value" id="stat_stopped">0</div>
                 </div>
-                <i class="layui-icon layui-icon-pause" style="font-size:30px;color:#ff5722;"></i>
+                <div class="stat-icon stat-icon-stopped"><i class="layui-icon layui-icon-pause"></i></div>
             </div>
             <div class="stat-card stat-auto">
                 <div>
                     <div class="stat-label">更新后自动重启</div>
                     <div class="stat-value" id="stat_auto_restart">0</div>
                 </div>
-                <i class="layui-icon layui-icon-refresh" style="font-size:30px;color:#16b777;"></i>
+                <div class="stat-icon stat-icon-auto"><i class="layui-icon layui-icon-refresh"></i></div>
             </div>
         </div>
 
         <div class="toolbar-panel">
-            <input type="text" id="service_keyword" class="layui-input toolbar-search"
-                placeholder="搜索项目名称 / 目录 / 备注">
-            <select id="service_status_filter" class="layui-input toolbar-status">
-                <option value="">全部状态</option>
-                <option value="1">运行中</option>
-                <option value="0">已停止</option>
-            </select>
-            <button type="button" class="layui-btn layui-btn-sm" id="refresh_btn">刷新</button>
-            <label class="inline-check">
-                <input type="checkbox" id="auto_refresh_switch">
-                <span>30秒自动刷新</span>
-            </label>
+            <div class="toolbar-left">
+                <div class="search-input-wrap">
+                    <i class="layui-icon layui-icon-search"></i>
+                    <input type="text" id="service_keyword" class="layui-input toolbar-search"
+                        placeholder="搜索项目名称 / 目录 / 备注">
+                </div>
+                <select id="service_status_filter" class="layui-input toolbar-status">
+                    <option value="">全部状态</option>
+                    <option value="1">运行中</option>
+                    <option value="0">已停止</option>
+                </select>
+                <button type="button" class="layui-btn layui-btn-sm btn-refresh" id="refresh_btn">
+                    <i class="layui-icon layui-icon-refresh"></i>刷新
+                </button>
+                <label class="switch-label">
+                    <input type="checkbox" id="auto_refresh_switch">
+                    <span class="switch-slider"></span>
+                    <span>30秒自动刷新</span>
+                </label>
+            </div>
 
-            <div class="toolbar-spacer"></div>
-            <div class="toolbar-divider"></div>
-            <span class="batch-label">已选 <b id="selected_count">0</b> 项</span>
-            <button type="button" class="layui-btn layui-btn-sm" id="batch_start_btn" disabled>批量启动</button>
-            <button type="button" class="layui-btn layui-btn-sm layui-btn-warm" id="batch_stop_btn" disabled>批量停止</button>
-            <button type="button" class="layui-btn layui-btn-sm" id="batch_restart_btn" disabled>批量重启</button>
-            <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" id="batch_update_btn" disabled>批量更新</button>
+            <div class="toolbar-right">
+                <div class="toolbar-divider"></div>
+                <span class="batch-label">已选 <b id="selected_count">0</b> 项</span>
+                <div class="batch-actions">
+                    <button type="button" class="layui-btn layui-btn-sm" id="batch_start_btn" disabled>批量启动</button>
+                    <button type="button" class="layui-btn layui-btn-sm" id="batch_stop_btn" disabled>批量停止</button>
+                    <button type="button" class="layui-btn layui-btn-sm" id="batch_restart_btn" disabled>批量重启</button>
+                    <button type="button" class="layui-btn layui-btn-sm" id="batch_update_btn" disabled>批量更新</button>
+                </div>
+            </div>
         </div>
 
         <div class="table-panel">
-            <div class="force-update-hint">
-                <b>强制更新说明：</b>git checkout -f → git clean -f → git pull --ff-only → 执行重启前置脚本（如 ./9507.sh）→ 重启服务（未配置启动命令时跳过）。会丢弃本地未提交修改并清理未忽略的未跟踪文件。
+            <div class="force-update-hint" id="force_update_hint">
+                <span class="hint-icon">!</span>
+                <div class="hint-body">
+                    <b>强制更新：</b><span class="hint-text">git checkout -f → git clean -f → git pull --ff-only → 执行重启前置脚本（如 ./9507.sh）→ 重启服务（未配置启动命令时跳过）。会丢弃本地未提交修改并清理未忽略的未跟踪文件，可在行尾「更多」菜单中使用。</span>
+                </div>
+                <button type="button" class="hint-toggle" id="force_update_hint_toggle">收起</button>
             </div>
             <table id="demo" lay-filter="test"></table>
         </div>
@@ -349,6 +850,32 @@
         } catch (e) {
             requestedServiceId = '';
         }
+
+        (function initForceUpdateHint() {
+            var hint = document.getElementById('force_update_hint');
+            var toggle = document.getElementById('force_update_hint_toggle');
+            if (!hint || !toggle) {
+                return;
+            }
+            var storageKey = 'laterctl_force_update_hint_collapsed';
+            function apply(collapsed) {
+                hint.classList.toggle('collapsed', collapsed);
+                toggle.textContent = collapsed ? '展开' : '收起';
+                toggle.title = collapsed ? '展开强制更新说明' : '收起强制更新说明';
+            }
+            var collapsed = false;
+            try {
+                collapsed = window.localStorage.getItem(storageKey) === '1';
+            } catch (e) {}
+            apply(collapsed);
+            toggle.addEventListener('click', function () {
+                collapsed = !hint.classList.contains('collapsed');
+                apply(collapsed);
+                try {
+                    window.localStorage.setItem(storageKey, collapsed ? '1' : '0');
+                } catch (e) {}
+            });
+        })();
         var serviceTableId = 'serviceTable';
         var autoRefreshTimer = null;
         var dirPickerTarget = 'i';
@@ -706,10 +1233,30 @@
             }
 
             function renderStats() {
+                $('#header_service_total').text(allServices.length);
                 $('#stat_total').text(allServices.length);
                 $('#stat_running').text(allServices.filter(function (item) { return item.status == 1; }).length);
                 $('#stat_stopped').text(allServices.filter(function (item) { return item.status != 1; }).length);
                 $('#stat_auto_restart').text(allServices.filter(function (item) { return item.auto_restart; }).length);
+            }
+
+            function renderRowActions(d) {
+                var hasCommands = $.trim(d.cmd_start || '') !== '' ||
+                    $.trim(d.cmd_stop || '') !== '' ||
+                    $.trim(d.cmd_restart || '') !== '';
+                var html = '<div class="row-actions">';
+                if (hasCommands) {
+                    if (d.status == 1) {
+                        html += '<a class="row-btn row-btn-stop" lay-event="stop" title="停止服务"><i class="layui-icon layui-icon-pause"></i>停止</a>';
+                        html += '<a class="row-btn row-btn-restart" lay-event="restart" title="重启服务"><i class="layui-icon layui-icon-refresh"></i>重启</a>';
+                    } else {
+                        html += '<a class="row-btn row-btn-start" lay-event="start" title="启动服务"><i class="layui-icon layui-icon-play"></i>启动</a>';
+                    }
+                }
+                html += '<a class="row-btn row-btn-update" lay-event="updateCode" title="更新代码"><i class="layui-icon layui-icon-download-circle"></i>更新</a>';
+                html += '<a class="row-btn row-btn-more" lay-event="more" title="更多操作">更多<i class="layui-icon layui-icon-down"></i></a>';
+                html += '</div>';
+                return html;
             }
 
             function updateSelectedCount() {
@@ -762,21 +1309,27 @@
                 elem: '#demo'
                 , id: serviceTableId
                 , data: []
-                , height: 'full-300'
+                , height: 'full-350'
                 , page: false
+                , text: { none: '暂无服务数据' }
                 , cols: [[
-                    { type: 'checkbox', fixed: 'left' }
-                    , { field: 'id', title: 'ID', width: 70, sort: true }
-                    , { field: 'title', title: '项目', minWidth: 180, templet: function (d) { return '<div class="project-name">' + escapeHtml(d.title || d.name) + '</div><div class="project-name-sub">' + escapeHtml(d.name) + '</div>'; } }
-                    , { field: 'dir', title: '目录', minWidth: 210 }
-                    , { field: 'port', title: '端口', width: 90, sort: true }
-                    , { field: 'status', title: '状态', width: 95, align: 'center', templet: function (d) { return d.status == 1 ? '<span class="status-running">运行中</span>' : '<span class="status-stopped">已停止</span>'; } }
-                    , { field: 'pid', title: 'PID', width: 90 }
-                    , { field: 'webhook_branch', title: 'Webhook分支', width: 120, templet: function (d) { return escapeHtml(d.webhook_branch || 'dev'); } }
-                    , { field: 'auto_restart', title: '更新后重启', width: 110, align: 'center', templet: function (d) { return d.auto_restart ? '<span style="color:#16baaa;">是</span>' : '<span style="color:#999;">否</span>'; } }
-                    , { field: 'notify_urls', title: '项目通知', width: 100, align: 'center', templet: function (d) { return d.notify_urls ? '<span style="color:#16baaa;">已配置</span>' : '<span style="color:#999;">默认</span>'; } }
-                    , { field: 'remark', title: '备注', minWidth: 140 }
-                    , { title: '操作', toolbar: '#bar', fixed: 'right', width: 440 }
+                    { type: 'checkbox', fixed: 'left', width: 46 }
+                    , { field: 'id', title: 'ID', width: 52, sort: true }
+                    , { field: 'title', title: '项目', minWidth: 160, templet: function (d) { return '<div class="project-name">' + escapeHtml(d.title || d.name) + '</div><div class="project-name-sub">' + escapeHtml(d.name) + '</div>'; } }
+                    , { field: 'dir', title: '目录', minWidth: 180, templet: function (d) {
+                        var dir = String(d.dir || '');
+                        return '<div class="dir-cell"><span class="dir-text" title="' + escapeHtml(dir) + '">' + escapeHtml(dir) + '</span>' +
+                            (dir ? '<button type="button" class="copy-dir-btn" lay-event="copyDir" title="复制目录"><i class="layui-icon layui-icon-file-b"></i></button>' : '') +
+                            '</div>';
+                    } }
+                    , { field: 'port', title: '端口', width: 74, align: 'center', sort: true, templet: function (d) { return d.port ? '<span class="port-pill">' + escapeHtml(d.port) + '</span>' : '-'; } }
+                    , { field: 'status', title: '状态', width: 98, align: 'center', templet: function (d) { return d.status == 1 ? '<span class="status-badge status-badge-running">运行中</span>' : '<span class="status-badge status-badge-stopped">已停止</span>'; } }
+                    , { field: 'pid', title: 'PID', width: 76, templet: function (d) { return d.pid ? '<span class="pid-text">' + escapeHtml(d.pid) + '</span>' : '<span class="remark-text">-</span>'; } }
+                    , { field: 'webhook_branch', title: 'Webhook 分支', width: 122, align: 'center', templet: function (d) { return '<span class="branch-pill">' + escapeHtml(d.webhook_branch || 'dev') + '</span>'; } }
+                    , { field: 'auto_restart', title: '更新后重启', width: 96, align: 'center', templet: function (d) { return d.auto_restart ? '<span class="badge badge-on">✓ 是</span>' : '<span class="badge badge-off">— 否</span>'; } }
+                    , { field: 'notify_urls', title: '项目通知', width: 88, align: 'center', templet: function (d) { return d.notify_urls ? '<span class="badge badge-on">已配置</span>' : '<span class="badge badge-off">默认</span>'; } }
+                    , { field: 'remark', title: '备注', minWidth: 84, templet: function (d) { return d.remark ? '<span class="remark-text">' + escapeHtml(d.remark) + '</span>' : '<span class="remark-text">-</span>'; } }
+                    , { title: '操作', templet: function (d) { return renderRowActions(d); }, fixed: 'right', width: 266 }
                 ]]
             });
 
@@ -800,6 +1353,31 @@
                 updateSelectedCount();
             });
 
+            function confirmForceUpdate(data) {
+                layer.confirm(
+                    '<div style="padding:12px 16px;line-height:2;">强制更新将执行：<br>' +
+                    '1. <code>git checkout -f</code><br>' +
+                    '2. <code>git clean -f</code><br>' +
+                    '3. <code>git pull --ff-only</code><br>' +
+                    '4. 执行「重启前置脚本」（如已配置，例如 ./9507.sh）<br>' +
+                    '5. 重启服务（未运行则启动；未配置启动命令时跳过）<br><br>' +
+                    '<b style="color:#ff5722;">会丢弃本地未提交修改，并删除未被 .gitignore 忽略的未跟踪文件。</b></div>',
+                    { title: '强制更新说明', area: ['540px', 'auto'] },
+                    function (index) {
+                        operation(index, data.id, 'cmd/force-update/');
+                    }
+                );
+            }
+
+            function copyServiceWebhook(data) {
+                var webhookUrl = buildServiceWebhookUrl(data);
+                if (!webhookUrl) {
+                    layer.msg('该服务暂无Webhook地址');
+                    return;
+                }
+                copyText(webhookUrl);
+            }
+
             table.on('tool(test)', function (obj) {
                 var data = obj.data;
                 var layEvent = obj.event;
@@ -809,43 +1387,34 @@
                         return;
                     }
                     var actionNames = { start: '启动', stop: '停止', restart: '重启' };
-                    layer.confirm('确定' + actionNames[layEvent] + '吗？', function (index) {
+                    var confirmText = layEvent === 'stop'
+                        ? '确定停止服务「' + (data.title || data.name) + '」吗？'
+                        : '确定' + actionNames[layEvent] + '服务「' + (data.title || data.name) + '」吗？';
+                    layer.confirm(confirmText, { title: actionNames[layEvent] + '服务' }, function (index) {
                         operation(index, data.id, 'cmd/' + layEvent + '/');
                     });
                     return;
                 }
 
+                if (layEvent === 'copyDir') {
+                    copyText(String(data.dir || ''));
+                    return;
+                }
+
                 if (layEvent === 'updateCode') {
-                    layer.confirm('确定拉取并更新代码吗？', function (index) {
+                    layer.confirm('确定拉取并更新代码吗？', { title: '更新代码' }, function (index) {
                         operation(index, data.id, 'cmd/update/');
                     });
                     return;
                 }
 
                 if (layEvent === 'forceUpdate') {
-                    layer.confirm(
-                        '<div style="padding:12px 16px;line-height:2;">强制更新将执行：<br>' +
-                        '1. <code>git checkout -f</code><br>' +
-                        '2. <code>git clean -f</code><br>' +
-                        '3. <code>git pull --ff-only</code><br>' +
-                        '4. 执行「重启前置脚本」（如已配置，例如 ./9507.sh）<br>' +
-                        '5. 重启服务（未运行则启动；未配置启动命令时跳过）<br><br>' +
-                        '<b style="color:#ff5722;">会丢弃本地未提交修改，并删除未被 .gitignore 忽略的未跟踪文件。</b></div>',
-                        { title: '强制更新说明', area: ['540px', 'auto'] },
-                        function (index) {
-                            operation(index, data.id, 'cmd/force-update/');
-                        }
-                    );
+                    confirmForceUpdate(data);
                     return;
                 }
 
                 if (layEvent === 'copyWebhook') {
-                    var webhookUrl = buildServiceWebhookUrl(data);
-                    if (!webhookUrl) {
-                        layer.msg('该服务暂无Webhook地址');
-                        return;
-                    }
-                    copyText(webhookUrl);
+                    copyServiceWebhook(data);
                     return;
                 }
 
@@ -874,21 +1443,39 @@
                         elem: this,
                         show: true,
                         data: [{
-                            title: '强制重启',
-                            id: 'force_restart'
+                            title: '编辑服务',
+                            id: 'edit'
+                        }, {
+                            title: '复制 Webhook 地址',
+                            id: 'copy_webhook'
+                        }, {
+                            title: '测试 Webhook',
+                            id: 'test_webhook'
                         }, {
                             title: '操作日志',
                             id: 'logs'
                         }, {
-                            title: '强杀',
+                            title: '强制重启',
+                            id: 'force_restart'
+                        }, {
+                            title: '强制更新（清理本地修改）',
+                            id: 'force_update'
+                        }, {
+                            title: '强杀服务',
                             id: 'kill'
                         }, {
-                            title: '删除',
+                            title: '删除服务',
                             id: 'del'
                         }],
                         click: function (menudata) {
-                            if (menudata.id === 'del') {
-                                layer.confirm('确定删除该服务吗？', function (index) {
+                            if (menudata.id === 'force_update') {
+                                confirmForceUpdate(data);
+                            } else if (menudata.id === 'copy_webhook') {
+                                copyServiceWebhook(data);
+                            } else if (menudata.id === 'test_webhook') {
+                                testServiceWebhook(data.id, data.webhook_token);
+                            } else if (menudata.id === 'del') {
+                                layer.confirm('确定删除服务「' + (data.title || data.name) + '」吗？删除后不可恢复。', function (index) {
                                     operation(index, data.id, 'service/delete/');
                                 });
                             } else if (menudata.id === 'force_restart') {
@@ -905,12 +1492,19 @@
                                 layer.confirm('确定强制关闭吗？', function (index) {
                                     operation(index, data.id, 'cmd/kill/');
                                 });
+                            } else if (menudata.id === 'edit') {
+                                layer.open({
+                                    title: '编辑：' + (data.title || data.name),
+                                    type: 1,
+                                    area: ['780px', '84%'],
+                                    content: buildServiceForm('u', data)
+                                });
                             } else if (menudata.id === 'logs') {
                                 showLogs(data.id, data.title || data.name);
                             }
                         },
                         align: 'right',
-                        style: 'box-shadow: 1px 1px 10px rgb(0 0 0 / 12%);'
+                        style: 'min-width:148px;box-shadow:0 6px 20px rgb(31 41 55 / 14%);border-radius:8px;'
                     });
                 }
             });
@@ -1247,20 +1841,6 @@
         }
     </script>
 
-    <script type="text/html" id="bar">
-        <a class="layui-btn layui-btn-xs" lay-event="start">启动</a>
-        <a class="layui-btn layui-btn-xs layui-btn-warm" lay-event="stop">停止</a>
-        <a class="layui-btn layui-btn-xs" lay-event="restart">重启</a>
-        <a class="layui-btn layui-btn-xs layui-btn-normal" lay-event="updateCode">更新</a>
-        <a class="layui-btn layui-btn-xs layui-btn-danger" lay-event="forceUpdate" title="强制更新：checkout -f → clean -f → pull → 前置脚本 → 重启">强制更新</a>
-        <a class="layui-btn layui-btn-xs layui-btn-primary" lay-event="edit">编辑</a>
-        <a class="layui-btn layui-btn-xs layui-btn-normal" lay-event="copyWebhook">Webhook</a>
-        <a class="layui-btn layui-btn-xs layui-btn-warm" lay-event="testWebhook" title="模拟 GitLab Push 事件触发一次完整 Webhook 流程">测试</a>
-        <a class="layui-btn layui-btn-xs" lay-event="more">
-            更多
-            <i class="layui-icon layui-icon-down"></i>
-        </a>
-    </script>
 </body>
 
 </html>
