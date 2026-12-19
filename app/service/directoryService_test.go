@@ -98,7 +98,7 @@ func TestDetectProjectTemplate(t *testing.T) {
 	if detection.ProjectType != "easyswoole" ||
 		!strings.Contains(detection.CmdStart, "easyswoole server start -d") ||
 		!strings.Contains(detection.CmdStop, "easyswoole server stop") ||
-		!strings.Contains(detection.CmdRestart, "easyswoole server restart") {
+		detection.CmdRestart != "" {
 		t.Fatalf("unexpected easyswoole detection: %+v", detection)
 	}
 

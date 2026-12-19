@@ -169,7 +169,9 @@ func DetectProjectTemplate(dir string) (*ProjectDetection, error) {
 		phpBin := detectPHPBinary()
 		detection.CmdStart = phpBin + " easyswoole server start -d"
 		detection.CmdStop = phpBin + " easyswoole server stop"
-		detection.CmdRestart = phpBin + " easyswoole server restart"
+		// 部分 EasySwoole 版本不支持 server restart；
+		// 重启命令留空时，LaterCtl 会使用「停止 + 启动」
+		detection.CmdRestart = ""
 	}
 
 	return detection, nil
