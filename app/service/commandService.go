@@ -466,17 +466,34 @@ func (c *CommandService) executeCommand(ctx context.Context, command, workDir st
 		"SHELL=/bin/bash",                   // 固定shell
 	)
 
-	// 执行命令
-	output, err := cmd.CombinedOutput()
+	// 使用临时文件收集输出，避免守护进程继承 stdout 管道导致 CombinedOutput 永久等待
+	outFile, err := os.CreateTemp("", "laterctl-cmd-*")
 	if err != nil {
+		return "", fmt.Errorf("创建命令输出文件失败: %v", err)
+	}
+	defer func() {
+		outFile.Close()
+		os.Remove(outFile.Name())
+	}()
+	cmd.Stdout = outFile
+	cmd.Stderr = outFile
+
+	// 执行命令
+	runErr := cmd.Run()
+	// 先关闭写端再读取输出
+	outFile.Close()
+	output, _ := os.ReadFile(outFile.Name())
+	outStr := string(output)
+
+	if runErr != nil {
 		// 检查是否是超时错误
 		if cmdCtx.Err() == context.DeadlineExceeded {
-			return string(output), fmt.Errorf("命令执行超时: %v", err)
+			return outStr, fmt.Errorf("命令执行超时: %v", runErr)
 		}
-		return string(output), fmt.Errorf("命令执行失败: %v", err)
+		return outStr, fmt.Errorf("命令执行失败: %v", runErr)
 	}
 
-	return string(output), nil
+	return outStr, nil
 }
 
 // waitForServiceStart 等待服务启动
