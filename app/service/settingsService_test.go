@@ -122,7 +122,7 @@ func TestNormalizeServiceTemplates(t *testing.T) {
 
 func TestSaveBasicValidation(t *testing.T) {
 	svc := NewSettingsService(nil)
-	validApp := AppSettings{Name: "later_ctl", Mode: "debug", Version: "1.0.0", Environment: "development"}
+	validApp := AppSettings{Name: "later_ctl", Mode: "debug", Version: "1.0.0", Environment: "development", DefaultRepo: "https://gitlab.example.com/group/project"}
 	validServer := ServerSettings{Host: "127.0.0.1", Port: "10000", ReadTimeoutSeconds: 30, WriteTimeoutSeconds: 30, IdleTimeoutSeconds: 60}
 
 	cases := []struct {
@@ -149,6 +149,11 @@ func TestSaveBasicValidation(t *testing.T) {
 			name:   "negative timeout",
 			req:    SaveBasicSettingsRequest{App: validApp, Server: ServerSettings{Host: "127.0.0.1", Port: "10000", ReadTimeoutSeconds: -1}},
 			wantIn: "读超时",
+		},
+		{
+			name:   "invalid default repo",
+			req:    SaveBasicSettingsRequest{App: AppSettings{Name: "later_ctl", Mode: "debug", DefaultRepo: "git@gitlab.example.com:group/project.git"}, Server: validServer},
+			wantIn: "默认仓库地址",
 		},
 	}
 	for _, c := range cases {

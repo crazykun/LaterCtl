@@ -29,6 +29,7 @@ type AppConfig struct {
 	Mode        string `mapstructure:"mode"`
 	Version     string `mapstructure:"version"`
 	Environment string `mapstructure:"environment"`
+	DefaultRepo string `mapstructure:"default_repo"`
 }
 
 // ServerConfig 服务器配置
@@ -251,6 +252,9 @@ func setDefaults() {
 	viper.SetDefault("app.version", "1.0.0")
 	viper.SetDefault("app.environment", "development")
 
+	// 应用默认配置
+	viper.SetDefault("app.default_repo", "")
+
 	// 服务器默认配置
 	viper.SetDefault("server.host", "0.0.0.0")
 	viper.SetDefault("server.port", "10000")
@@ -374,6 +378,7 @@ app:
   mode: "debug"
   version: "1.0.0"
   environment: "development"
+  default_repo: ""
 
 server:
   host: "0.0.0.0"

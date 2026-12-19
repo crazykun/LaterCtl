@@ -142,6 +142,10 @@
                     <input type="text" id="app_environment" class="layui-input" placeholder="development / production">
                 </div>
                 <div class="field-row">
+                    <label class="field-label">默认仓库</label>
+                    <input type="text" id="app_default_repo" class="layui-input" placeholder="https://gitlab.example.com/group/project">
+                </div>
+                <div class="field-row">
                     <label class="field-label">监听地址</label>
                     <input type="text" id="server_host" class="layui-input" placeholder="127.0.0.1 或 0.0.0.0">
                 </div>
@@ -162,7 +166,7 @@
                     <input type="number" id="server_idle_timeout" class="layui-input" min="0" max="86400">
                 </div>
             </div>
-            <div class="field-hint">监听地址设为 0.0.0.0 可供局域网访问；监听地址、端口、运行模式修改后需重启服务生效。</div>
+            <div class="field-hint">监听地址设为 0.0.0.0 可供局域网访问；监听地址、端口、运行模式修改后需重启服务生效。「默认仓库」填写 GitLab 仓库地址后，可在服务页面作为 Webhook 配置示例链接（自动拼接 /-/hooks）。</div>
             <div class="actions" style="margin-top: 14px;">
                 <button type="button" class="layui-btn" id="saveBasicBtn">保存基础配置</button>
             </div>
@@ -331,7 +335,8 @@
                     name: $.trim($('#app_name').val()),
                     mode: $('#app_mode').val(),
                     version: $.trim($('#app_version').val()),
-                    environment: $.trim($('#app_environment').val())
+                    environment: $.trim($('#app_environment').val()),
+                    default_repo: $.trim($('#app_default_repo').val())
                 },
                 server: {
                     host: $.trim($('#server_host').val()),
@@ -479,6 +484,7 @@
                     $('#app_mode').val(app.mode || 'debug');
                     $('#app_version').val(app.version || '');
                     $('#app_environment').val(app.environment || '');
+                    $('#app_default_repo').val(app.default_repo || '');
 
                     var server = data.server || {};
                     $('#server_host').val(server.host || '');

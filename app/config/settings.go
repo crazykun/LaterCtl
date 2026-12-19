@@ -66,6 +66,7 @@ func UpdateBasicConfig(app AppConfig, server ServerConfig) error {
 		setScalarChild(appNode, "mode", app.Mode, "!!str")
 		setScalarChild(appNode, "version", app.Version, "!!str")
 		setScalarChild(appNode, "environment", app.Environment, "!!str")
+		setScalarChild(appNode, "default_repo", app.DefaultRepo, "!!str")
 
 		serverNode := ensureMappingChild(doc, "server")
 		setScalarChild(serverNode, "host", server.Host, "!!str")
