@@ -12,7 +12,7 @@ type Mysql struct {
 
 func InitMysqlClient(host string, port int, user, pwd, name string) (*gorm.DB, error) {
 	// 初始化mysql客户端
-	dsn := fmt.Sprintf("%s:%s@tcp(%s:%d)/%s?charset=utf8&parseTime=True&loc=Local", user, pwd, host, port, name)
+	dsn := fmt.Sprintf("%s:%s@tcp(%s:%d)/%s?charset=utf8mb4&parseTime=True&loc=Local", user, pwd, host, port, name)
 	db, err := gorm.Open(mysql.New(mysql.Config{
 		DSN: dsn,
 	}), &gorm.Config{})
