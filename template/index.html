@@ -884,7 +884,7 @@
             <div class="usage-hint" id="usage_hint">
                 <span class="hint-icon">?</span>
                 <div class="hint-body">
-                    <b>使用说明：</b><span class="hint-text">GitLab 进入项目 <b>Settings → Webhooks</b>（例如 <a href="http://git.example.com.cn/go/example_project/-/hooks" target="_blank" rel="noopener">git.example.com.cn/go/example_project/-/hooks</a>），URL 填服务的 Webhook 地址（行尾「更多 → 复制 Webhook 地址」）；Trigger 勾选 <b>Push events</b>；分支填 <b>dev</b>（与列表「Webhook 分支」一致）；自签证书或 HTTP 请关闭 <b>SSL verification</b>；保存后可点 <b>Test → Push events</b> 测试。</span>
+                    <b>使用说明：</b><span class="hint-text">GitLab 进入项目 <b>Settings → Webhooks</b><span id="usage_gitlab_example"></span>，URL 填服务的 Webhook 地址（行尾「更多 → 复制 Webhook 地址」）；Trigger 勾选 <b>Push events</b>；分支填 <b>dev</b>（与列表「Webhook 分支」一致）；自签证书或 HTTP 请关闭 <b>SSL verification</b>；保存后可点 <b>Test → Push events</b> 测试。</span>
                 </div>
                 <button type="button" class="hint-toggle" id="usage_hint_toggle">收起</button>
             </div>
@@ -942,6 +942,7 @@
             bindHint('usage_hint', 'usage_hint_toggle', 'laterctl_usage_hint_collapsed', '使用说明');
             bindHint('force_update_hint', 'force_update_hint_toggle', 'laterctl_force_update_hint_collapsed', '强制更新说明');
         })();
+        var defaultRepoUrl = '';
         var serviceTableId = 'serviceTable';
         var autoRefreshTimer = null;
         var dirPickerTarget = 'i';
@@ -952,6 +953,54 @@
         function escapeHtml(value) {
             return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
                 return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+            });
+        }
+
+        function normalizeRepoBase(repo) {
+            repo = $.trim(repo || '').replace(/\/+$/, '');
+            if (!/^https?:\/\//i.test(repo)) {
+                return '';
+            }
+            return repo;
+        }
+
+        function gitLabHooksUrl(repo) {
+            repo = normalizeRepoBase(repo);
+            if (!repo) {
+                return '';
+            }
+            if (/\/-\/hooks$/i.test(repo)) {
+                return repo;
+            }
+            return repo + '/-/hooks';
+        }
+
+        function gitLabWebhooksExampleText() {
+            var hooksUrl = gitLabHooksUrl(defaultRepoUrl);
+            if (!hooksUrl) {
+                return '';
+            }
+            return '（例如 <a href="' + escapeHtml(hooksUrl) + '" target="_blank" rel="noopener">' + escapeHtml(hooksUrl) + '</a>）';
+        }
+
+        function renderDefaultRepoHint() {
+            var target = document.getElementById('usage_gitlab_example');
+            if (target) {
+                target.innerHTML = gitLabWebhooksExampleText();
+            }
+        }
+
+        function loadDefaultRepoConfig() {
+            $.ajax({
+                url: base_url + 'settings',
+                type: 'GET',
+                dataType: 'json',
+                success: function (r) {
+                    if (r && r.code === 0 && r.data && r.data.app) {
+                        defaultRepoUrl = normalizeRepoBase(r.data.app.default_repo);
+                        renderDefaultRepoHint();
+                    }
+                }
             });
         }
 
@@ -1643,6 +1692,7 @@
             });
 
             loadServiceTemplates();
+            loadDefaultRepoConfig();
             loadServices();
             window.reloadServiceList = loadServices;
         });
@@ -1731,8 +1781,7 @@
                     '<div class="form-row full">' +
                     '<label class="form-label"></label>' +
                     '<div class="form-hint">' +
-                    'GitLab 添加方法：进入项目 <b>Settings → Webhooks</b>（例如 ' +
-                    '<a href="http://git.example.com.cn/go/example_project/-/hooks" target="_blank" rel="noopener">http://git.example.com.cn/go/example_project/-/hooks</a>），' +
+                    'GitLab 添加方法：进入项目 <b>Settings → Webhooks</b>' + gitLabWebhooksExampleText() + '，' +
                     'URL 填写上方 Webhook 地址；Trigger 勾选 <b>Push events</b>；分支填 <b>dev</b>（与上方「Webhook分支」一致）；' +
                     '如内网 GitLab 使用自签证书或 HTTP，请关闭 <b>SSL verification</b>；保存后可点 Test → Push events 测试。' +
                     '</div>' +
