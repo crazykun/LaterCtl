@@ -48,6 +48,7 @@ func (s *ServiceService) CreateService(ctx context.Context, service *model.Servi
 		service.WebhookBranch = "dev"
 	}
 	service.NotifyUrls = strings.TrimSpace(service.NotifyUrls)
+	service.PreRestartCmd = strings.TrimSpace(service.PreRestartCmd)
 
 	// 检查端口是否已被占用
 	if err := s.checkPortAvailable(service.Port, 0); err != nil {
@@ -121,6 +122,7 @@ func (s *ServiceService) UpdateService(ctx context.Context, service *model.Servi
 		service.WebhookToken = token
 	}
 	service.NotifyUrls = strings.TrimSpace(service.NotifyUrls)
+	service.PreRestartCmd = strings.TrimSpace(service.PreRestartCmd)
 
 	// 更新服务
 	if err := s.db.WithContext(ctx).Model(&existing).Updates(service).Error; err != nil {
@@ -136,6 +138,7 @@ func (s *ServiceService) UpdateService(ctx context.Context, service *model.Servi
 		"cmd_start":        service.CmdStart,
 		"cmd_stop":         service.CmdStop,
 		"cmd_restart":      service.CmdRestart,
+		"pre_restart_cmd":  service.PreRestartCmd,
 		"health_check_url": service.HealthCheckUrl,
 		"remark":           service.Remark,
 	}).Error; err != nil {

@@ -227,6 +227,7 @@
                 <option value="force_restart">强制重启</option>
                 <option value="kill">强杀</option>
                 <option value="update_code">更新代码</option>
+                <option value="force_update">强制更新</option>
                 <option value="webhook_update">Webhook更新</option>
             </select>
             <select id="filter_status" class="filter-status">
@@ -263,7 +264,8 @@
         var opNames = {
             start: '启动', stop: '停止', restart: '重启',
             force_restart: '强制重启', kill: '强杀',
-            update_code: '更新代码', webhook_update: 'Webhook更新'
+            update_code: '更新代码', force_update: '强制更新',
+            webhook_update: 'Webhook更新'
         };
 
         function escapeHtml(value) {
