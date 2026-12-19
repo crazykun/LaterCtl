@@ -60,3 +60,54 @@ func TestListDirectories(t *testing.T) {
 		t.Fatalf("expected path traversal blocked, got %v", err)
 	}
 }
+
+func TestDetectProjectTemplate(t *testing.T) {
+	goDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(goDir, "go.mod"), []byte("module demo\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	detection, err := DetectProjectTemplate(goDir)
+	if err != nil {
+		t.Fatalf("detect go project failed: %v", err)
+	}
+	if detection.ProjectType != "go" || detection.CmdStart != "./start.sh" || !detection.NeedGenerateScript {
+		t.Fatalf("unexpected go detection: %+v", detection)
+	}
+
+	scriptPath, created, err := GenerateGoStartScriptAt(goDir)
+	if err != nil || !created {
+		t.Fatalf("generate go script failed: path=%q created=%v err=%v", scriptPath, created, err)
+	}
+	info, err := os.Stat(scriptPath)
+	if err != nil || info.IsDir() {
+		t.Fatalf("start script was not created: %v", err)
+	}
+	detection, err = DetectProjectTemplate(goDir)
+	if err != nil || !detection.StartScriptExists || detection.NeedGenerateScript {
+		t.Fatalf("unexpected go detection after generate: %+v err=%v", detection, err)
+	}
+
+	phpDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(phpDir, "easyswoole"), []byte("#!/usr/bin/env php\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	detection, err = DetectProjectTemplate(phpDir)
+	if err != nil {
+		t.Fatalf("detect easyswoole failed: %v", err)
+	}
+	if detection.ProjectType != "easyswoole" ||
+		!strings.Contains(detection.CmdStart, "easyswoole server start -d") ||
+		!strings.Contains(detection.CmdStop, "easyswoole server stop") ||
+		!strings.Contains(detection.CmdRestart, "easyswoole server restart") {
+		t.Fatalf("unexpected easyswoole detection: %+v", detection)
+	}
+
+	emptyDir := t.TempDir()
+	detection, err = DetectProjectTemplate(emptyDir)
+	if err != nil {
+		t.Fatalf("detect empty dir failed: %v", err)
+	}
+	if detection.ProjectType != "unknown" || detection.CmdStart != "" {
+		t.Fatalf("expected unknown project, got %+v", detection)
+	}
+}

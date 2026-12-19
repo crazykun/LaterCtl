@@ -179,6 +179,8 @@ func buildMainRouter() *gin.Engine {
 			services.POST("/delete/:id", serviceController.DeleteById)
 			services.GET("/all", serviceController.FindAll)
 			services.GET("/dirs", serviceController.ListDirectories)
+			services.GET("/detect", serviceController.DetectProject)
+			services.POST("/script", serviceController.GenerateStartScript)
 			services.GET("/logs/:id", serviceController.Logs)
 			services.POST("/update", serviceController.Update)
 		}
