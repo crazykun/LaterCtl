@@ -191,6 +191,7 @@ func buildMainRouter() *gin.Engine {
 			cmd.POST("/restart/:id", cmdController.Restart)
 			cmd.POST("/force-restart/:id", cmdController.ForcedRestart)
 			cmd.POST("/kill/:id", cmdController.Kill)
+			cmd.POST("/update/:id", cmdController.Update)
 		}
 
 		// 批量操作

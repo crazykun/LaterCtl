@@ -11,8 +11,6 @@ import (
 	"later_ctl/app/common"
 	"later_ctl/app/model"
 	"later_ctl/pkg/utils"
-	"os"
-	"os/exec"
 	"strconv"
 	"strings"
 	"sync"
@@ -240,6 +238,14 @@ func (w *WebhookService) processPushEvent(ctx context.Context, service *model.Se
 	result.Updated = true
 	result.ReleaseNotes = w.lastCommitMessage(ctx, service.Dir)
 
+	if !service.AutoRestart {
+		result.Action = "update"
+		w.markProcessed(service.Id, event.After)
+		w.logService.LogOperation(ctx, service.Id, webhookLogOperation, "success", pullOutput, "", time.Since(startTime))
+		w.notifyUpdate(result, service, nil)
+		return result, nil
+	}
+
 	port := strconv.Itoa(int(service.Port))
 	running, _ := utils.IsPortInUse(port)
 
@@ -383,38 +389,13 @@ func (w *WebhookService) pullProject(ctx context.Context, dir string, timeout ti
 
 // runGit 在指定目录执行git命令
 func (w *WebhookService) runGit(ctx context.Context, dir string, timeout time.Duration, args ...string) (string, error) {
-	if timeout <= 0 {
-		timeout = defaultGitTimeout
-	}
-
-	cmdCtx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-
-	gitArgs := append([]string{"-C", dir}, args...)
-	cmd := exec.CommandContext(cmdCtx, "git", gitArgs...)
-
-	// 禁止交互式凭据提示，避免命令挂起
-	env := make([]string, 0, len(os.Environ())+1)
-	for _, item := range os.Environ() {
-		if strings.HasPrefix(item, "GIT_TERMINAL_PROMPT=") {
-			continue
-		}
-		env = append(env, item)
-	}
-	cmd.Env = append(env, "GIT_TERMINAL_PROMPT=0")
-
-	output, err := cmd.CombinedOutput()
-	outStr := string(output)
+	outStr, err := utils.RunGit(ctx, dir, timeout, args...)
 	if err != nil {
-		if cmdCtx.Err() == context.DeadlineExceeded {
-			return outStr, fmt.Errorf("git命令执行超时(%s)", timeout)
-		}
 		detail := strings.TrimSpace(outStr)
 		if detail != "" {
 			return outStr, fmt.Errorf("%v: %s", err, truncateString(detail, webhookDiffMaxLength))
 		}
 		return outStr, err
 	}
-
 	return outStr, nil
 }
