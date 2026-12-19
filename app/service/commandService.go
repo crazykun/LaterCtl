@@ -100,6 +100,11 @@ func (c *CommandService) StopService(ctx context.Context, serviceId int64) (stri
 	}
 
 	port := strconv.Itoa(int(service.Port))
+	if service.IsCommandless() {
+		err := common.NewBusinessError(common.ErrCodeInvalidParam, "该项目未配置启动/停止/重启命令，不支持停止服务")
+		c.logService.LogOperation(ctx, serviceId, "stop", "failed", "", err.Error(), time.Since(startTime))
+		return "", err
+	}
 	if isRunning, _ := utils.IsPortInUse(port); !isRunning {
 		err := common.NewBusinessError(common.ErrCodeServiceStopped, "服务未运行")
 		c.logService.LogOperation(ctx, serviceId, "stop", "failed", "", err.Error(), time.Since(startTime))
@@ -154,6 +159,12 @@ func (c *CommandService) RestartService(ctx context.Context, serviceId int64) (s
 	// 获取服务信息
 	service, err := c.serviceService.GetServiceById(ctx, serviceId)
 	if err != nil {
+		c.logService.LogOperation(ctx, serviceId, "restart", "failed", "", err.Error(), time.Since(startTime))
+		return "", err
+	}
+
+	if service.IsCommandless() {
+		err := common.NewBusinessError(common.ErrCodeInvalidParam, "该项目未配置启动/停止/重启命令，不支持重启服务")
 		c.logService.LogOperation(ctx, serviceId, "restart", "failed", "", err.Error(), time.Since(startTime))
 		return "", err
 	}
@@ -288,6 +299,12 @@ func (c *CommandService) KillService(ctx context.Context, serviceId int64) (stri
 	// 获取服务信息
 	service, err := c.serviceService.GetServiceById(ctx, serviceId)
 	if err != nil {
+		c.logService.LogOperation(ctx, serviceId, "kill", "failed", "", err.Error(), time.Since(startTime))
+		return "", err
+	}
+
+	if service.IsCommandless() {
+		err := common.NewBusinessError(common.ErrCodeInvalidParam, "该项目未配置启动/停止/重启命令，不支持强杀服务")
 		c.logService.LogOperation(ctx, serviceId, "kill", "failed", "", err.Error(), time.Since(startTime))
 		return "", err
 	}
