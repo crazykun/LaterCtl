@@ -463,3 +463,35 @@ func GetNetworkConnections() (map[string]int, error) {
 
 	return connections, nil
 }
+
+// RunGit 在指定目录执行 git 命令，禁止交互式凭据提示
+func RunGit(ctx context.Context, dir string, timeout time.Duration, args ...string) (string, error) {
+	if timeout <= 0 {
+		timeout = 60 * time.Second
+	}
+
+	cmdCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	gitArgs := append([]string{"-C", dir}, args...)
+	cmd := exec.CommandContext(cmdCtx, "git", gitArgs...)
+
+	env := make([]string, 0, len(os.Environ())+1)
+	for _, item := range os.Environ() {
+		if strings.HasPrefix(item, "GIT_TERMINAL_PROMPT=") {
+			continue
+		}
+		env = append(env, item)
+	}
+	cmd.Env = append(env, "GIT_TERMINAL_PROMPT=0")
+
+	output, err := cmd.CombinedOutput()
+	outStr := string(output)
+	if err != nil {
+		if cmdCtx.Err() == context.DeadlineExceeded {
+			return outStr, fmt.Errorf("git命令执行超时(%s)", timeout)
+		}
+		return outStr, err
+	}
+	return outStr, nil
+}

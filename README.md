@@ -4,7 +4,7 @@
 
 ## ✨ 功能特性
 
-- **服务管理**：添加、更新、删除、查询服务，支持启动、停止、重启、强制重启、强杀
+- **服务管理**：添加、更新、删除、查询服务，支持启动、停止、重启、强制重启、强杀、更新代码；可按服务配置「更新代码后自动重启」
 - **批量操作**：批量启动 / 停止 / 重启 / 强杀多个服务
 - **端口状态检测**：通过端口监听判断运行状态，展示 PID 与进程名
 - **首次初始化**：数据库不可用或数据表不存在时自动进入初始化页面，自动建库建表并写回配置，无需重启切换
@@ -115,6 +115,8 @@ Webhook 配置已从全局配置迁移到每个服务项目：
 - 每个服务可单独配置：
   - **Webhook 分支**：默认 `dev`，留空表示匹配服务目录当前检出分支
   - **通知 Webhook**：每行一个机器人地址，配置后该项目更新成功 / 失败会发送到这些地址（优先于系统默认机器人）
+  - **更新代码后自动重启**：开启时更新后自动重启 / 启动服务；关闭时仅拉取代码，不重启
+- 服务列表可直接点击「更新」手动拉取最新代码；是否自动重启同样由服务的「更新代码后自动重启」配置决定
 - 手动填写目录时也可使用「选择目录」按钮浏览服务器 `/data/wwwroot` 下的目录
 
 GitHub 仓库配置 **Settings → Webhooks → Add webhook**：
@@ -132,7 +134,7 @@ GitLab 仓库配置 **Settings → Webhooks**：
 收到 push 事件并通过 Token、分支校验后：
 
 1. 在服务 `dir` 目录执行 `git pull --ff-only`
-2. 服务正在运行则重启，未运行则启动
+2. 若服务开启「更新代码后自动重启」：运行中则重启，未运行则启动；未开启则仅更新代码
 3. 操作结果写入 `ctl_service_log`（`operation = webhook_update`）
 4. 异步发送成功 / 失败消息通知（项目通知 Webhook 优先，未配置则使用系统默认机器人配置）
 
@@ -240,9 +242,12 @@ curl -X POST http://localhost:10000/api/v1/service/delete/1
 #### 服务操作与批量操作
 
 ```bash
-# 单服务操作：start / stop / restart / force-restart / kill
+# 单服务操作：start / stop / restart / force-restart / kill / update
 curl -X POST http://localhost:10000/api/v1/cmd/start/1
 curl -X POST http://localhost:10000/api/v1/cmd/restart/1
+
+# 更新代码；是否自动重启由服务的「更新代码后自动重启」配置决定
+curl -X POST http://localhost:10000/api/v1/cmd/update/1
 
 # 批量操作
 curl -X POST http://localhost:10000/api/v1/batch/operation \

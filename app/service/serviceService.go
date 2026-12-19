@@ -117,8 +117,9 @@ func (s *ServiceService) UpdateService(ctx context.Context, service *model.Servi
 	if err := s.db.WithContext(ctx).Model(&existing).Updates(service).Error; err != nil {
 		return common.WrapError(common.ErrCodeDatabaseError, "更新服务失败", err)
 	}
-	// 确保可清空的字段也能更新
+	// 确保布尔值和可清空的字段也能更新
 	if err := s.db.WithContext(ctx).Model(&existing).Updates(map[string]interface{}{
+		"auto_restart":   service.AutoRestart,
 		"webhook_token":  service.WebhookToken,
 		"webhook_branch": strings.TrimSpace(service.WebhookBranch),
 		"notify_urls":    service.NotifyUrls,
