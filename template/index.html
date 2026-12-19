@@ -1393,7 +1393,7 @@
                     , { field: 'pid', title: 'PID', width: 76, templet: function (d) { return d.pid ? '<span class="pid-text">' + escapeHtml(d.pid) + '</span>' : '<span class="remark-text">-</span>'; } }
                     , { field: 'webhook_branch', title: 'Webhook 分支', width: 122, align: 'center', templet: function (d) { return '<span class="branch-pill">' + escapeHtml(d.webhook_branch || 'dev') + '</span>'; } }
                     , { field: 'auto_restart', title: '更新后重启', width: 96, align: 'center', templet: function (d) { return d.auto_restart ? '<span class="badge badge-on">✓ 是</span>' : '<span class="badge badge-off">— 否</span>'; } }
-                    , { field: 'notify_urls', title: '项目通知', width: 88, align: 'center', templet: function (d) { return d.notify_urls ? '<span class="badge badge-on">已配置</span>' : '<span class="badge badge-off">默认</span>'; } }
+                    , { field: 'notify_urls', title: '项目通知', width: 88, align: 'center', templet: function (d) { return d.notify_enabled === false ? '<span class="badge badge-off">关闭</span>' : (d.notify_urls ? '<span class="badge badge-on">已配置</span>' : '<span class="badge badge-off">默认</span>'); } }
                     , { field: 'remark', title: '备注', minWidth: 84, templet: function (d) { return d.remark ? '<span class="remark-text">' + escapeHtml(d.remark) + '</span>' : '<span class="remark-text">-</span>'; } }
                     , { title: '操作', templet: function (d) { return renderRowActions(d); }, fixed: 'right', width: 266 }
                 ]]
@@ -1718,6 +1718,7 @@
             if (isEdit && !data.auto_restart) {
                 autoRestartChecked = '';
             }
+            var notifyEnabledChecked = data.notify_enabled === false ? '' : 'checked';
             var webhookUrl = isEdit ? buildServiceWebhookUrl(data) : '';
             var webhookField = '';
             if (isEdit) {
@@ -1775,7 +1776,7 @@
                 '</div>' +
                 '<div class="form-row">' +
                 '<label class="form-label">端口</label>' +
-                '<input type="number" class="layui-input form-control" id="' + prefix + '_port" value="' + escapeHtml(data.port || '') + '">' +
+                '<input type="number" class="layui-input form-control" id="' + prefix + '_port" min="0" max="65535" value="' + escapeHtml(data.port || '') + '" placeholder="PHP-FPM 可留空，可共用 80">' +
                 '</div>' +
                 '<div class="form-row">' +
                 '<label class="form-label">Webhook分支</label>' +
@@ -1785,6 +1786,10 @@
                 '<div class="form-row full">' +
                 '<label class="form-label">通知Webhook</label>' +
                 '<textarea class="layui-textarea form-control" id="' + prefix + '_notify_urls" placeholder="每行一个机器人地址，留空使用系统默认配置">' + escapeHtml(data.notify_urls || '') + '</textarea>' +
+                '</div>' +
+                '<div class="form-row full">' +
+                '<label class="form-label">通知设置</label>' +
+                '<label class="inline-check"><input type="checkbox" id="' + prefix + '_notify_enabled" ' + notifyEnabledChecked + '><span>更新后发送通知（通知Webhook留空时使用系统默认机器人）</span></label>' +
                 '</div>' +
                 '<div class="form-row full">' +
                 '<label class="form-label">更新后重启</label>' +
@@ -1859,12 +1864,17 @@
             var cmd_restart = $.trim($('#' + prefix + '_cmd_restart').val());
             var pre_restart_cmd = $.trim($('#' + prefix + '_pre_restart_cmd').val());
             var port = parseInt($('#' + prefix + '_port').val(), 10) || 0;
-            if (!title || !name || !dir || !port) {
-                layer.msg('请填写项目名称、项目目录和端口');
+            var hasCommands = cmd_start !== '' || cmd_stop !== '' || cmd_restart !== '';
+            if (!title || !name || !dir) {
+                layer.msg('请填写项目名称和项目目录');
                 return null;
             }
-            if (port < 1 || port > 65535) {
-                layer.msg('端口必须在 1-65535 之间');
+            if (hasCommands && !port) {
+                layer.msg('请填写端口');
+                return null;
+            }
+            if (port < 0 || port > 65535) {
+                layer.msg('端口必须在 0-65535 之间');
                 return null;
             }
             var autoRestart = $('#' + prefix + '_auto_restart').is(':checked') &&
@@ -1881,6 +1891,7 @@
                 remark: $.trim($('#' + prefix + '_remark').val()),
                 webhook_branch: $.trim($('#' + prefix + '_webhook_branch').val()) || 'dev',
                 notify_urls: $('#' + prefix + '_notify_urls').val(),
+                notify_enabled: $('#' + prefix + '_notify_enabled').is(':checked'),
                 auto_restart: autoRestart
             };
         }
