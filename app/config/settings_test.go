@@ -202,7 +202,7 @@ server:
 		GlobalConfig = oldConfig
 	}()
 
-	app := AppConfig{Name: "later_ctl", Mode: "release", Version: "1.1.0", Environment: "production"}
+	app := AppConfig{Name: "later_ctl", Mode: "release", Version: "1.1.0", Environment: "production", DefaultRepo: "https://gitlab.example.com/group/project"}
 	server := ServerConfig{
 		Host:         "0.0.0.0",
 		Port:         "10001",
@@ -228,6 +228,7 @@ server:
 			Mode        string `yaml:"mode"`
 			Version     string `yaml:"version"`
 			Environment string `yaml:"environment"`
+			DefaultRepo string `yaml:"default_repo"`
 		} `yaml:"app"`
 		Server struct {
 			Host         string `yaml:"host"`
@@ -240,7 +241,8 @@ server:
 	if err := yaml.Unmarshal(data, &parsed); err != nil {
 		t.Fatalf("unmarshal saved config: %v", err)
 	}
-	if parsed.App.Mode != "release" || parsed.App.Version != "1.1.0" || parsed.App.Environment != "production" {
+	if parsed.App.Mode != "release" || parsed.App.Version != "1.1.0" || parsed.App.Environment != "production" ||
+		parsed.App.DefaultRepo != app.DefaultRepo {
 		t.Fatalf("saved app config mismatch: %+v", parsed.App)
 	}
 	if parsed.Server.Host != "0.0.0.0" || parsed.Server.Port != "10001" ||
