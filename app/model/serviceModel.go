@@ -15,6 +15,7 @@ type ServiceModel struct {
 	CmdStart        string    `json:"cmd_start" gorm:"type:text;not null"`
 	CmdStop         string    `json:"cmd_stop" gorm:"type:text"`
 	CmdRestart      string    `json:"cmd_restart" gorm:"type:text"`
+	PreRestartCmd   string    `json:"pre_restart_cmd" gorm:"type:varchar(500)"`
 	Port            int64     `json:"port" gorm:"not null;uniqueIndex" binding:"required,min=1,max=65535"`
 	HealthCheckUrl  string    `json:"health_check_url" gorm:"type:varchar(500)"` // 健康检查URL
 	AutoRestart     bool      `json:"auto_restart" gorm:"default:false"`         // 是否自动重启

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"later_ctl/app/common"
+	"later_ctl/app/model"
 	"later_ctl/pkg/utils"
 	"os"
 	"os/exec"
@@ -159,9 +160,17 @@ func (c *CommandService) RestartService(ctx context.Context, serviceId int64) (s
 
 	port := strconv.Itoa(int(service.Port))
 	if isRunning, _ := utils.IsPortInUse(port); !isRunning {
-		err := common.NewBusinessError(common.ErrCodeServiceStopped, "服务未运行")
-		c.logService.LogOperation(ctx, serviceId, "restart", "failed", "", err.Error(), time.Since(startTime))
-		return "", err
+		// 未运行时直接启动
+		c.mutex.Unlock()
+		startOutput, startErr := c.StartService(ctx, serviceId)
+		c.mutex.Lock()
+		if startErr != nil {
+			c.logService.LogOperation(ctx, serviceId, "restart", "failed", startOutput, startErr.Error(), time.Since(startTime))
+			return startOutput, startErr
+		}
+		output := fmt.Sprintf("服务未运行，直接启动:\n%s", startOutput)
+		c.logService.LogOperation(ctx, serviceId, "restart", "success", output, "", time.Since(startTime))
+		return output, nil
 	}
 
 	var output string
@@ -304,45 +313,79 @@ func (c *CommandService) KillService(ctx context.Context, serviceId int64) (stri
 
 // UpdateCode 更新项目代码，可根据服务配置在更新后自动重启
 func (c *CommandService) UpdateCode(ctx context.Context, serviceId int64) (string, error) {
+	return c.updateServiceCode(ctx, serviceId, false)
+}
+
+// ForceUpdateCode 强制更新：checkout -f、clean -f、pull，执行前置脚本后重启服务
+func (c *CommandService) ForceUpdateCode(ctx context.Context, serviceId int64) (string, error) {
+	return c.updateServiceCode(ctx, serviceId, true)
+}
+
+func (c *CommandService) updateServiceCode(ctx context.Context, serviceId int64, force bool) (string, error) {
+	operation := "update_code"
+	if force {
+		operation = "force_update"
+	}
+
 	c.mutex.Lock()
 	startTime := time.Now()
 
 	service, err := c.serviceService.GetServiceById(ctx, serviceId)
 	if err != nil {
 		c.mutex.Unlock()
-		c.logService.LogOperation(ctx, serviceId, "update_code", "failed", "", err.Error(), time.Since(startTime))
+		c.logService.LogOperation(ctx, serviceId, operation, "failed", "", err.Error(), time.Since(startTime))
 		return "", err
 	}
 
 	if err := utils.IsValidDirectory(service.Dir); err != nil {
 		bizErr := common.WrapError(common.ErrCodeInvalidParam, "服务工作目录无效", err)
-		c.logService.LogOperation(ctx, serviceId, "update_code", "failed", "", bizErr.Error(), time.Since(startTime))
+		c.logService.LogOperation(ctx, serviceId, operation, "failed", "", bizErr.Error(), time.Since(startTime))
 		c.mutex.Unlock()
 		return "", bizErr
 	}
 
-	pullOutput, err := utils.RunGit(ctx, service.Dir, 60*time.Second, "pull", "--ff-only")
-	pullOutput = strings.TrimSpace(pullOutput)
+	var updateOutput string
+	if force {
+		updateOutput, err = c.forceUpdateGit(ctx, service.Dir)
+	} else {
+		updateOutput, err = utils.RunGit(ctx, service.Dir, 60*time.Second, "pull", "--ff-only")
+	}
+	updateOutput = strings.TrimSpace(updateOutput)
 	if err != nil {
-		detail := strings.TrimSpace(pullOutput)
-		pullErr := err
-		if detail != "" {
-			pullErr = fmt.Errorf("%v: %s", err, detail)
+		if detail := strings.TrimSpace(updateOutput); detail != "" {
+			err = fmt.Errorf("%v: %s", err, detail)
 		}
-		bizErr := common.WrapError(common.ErrCodeCommandFailed, "更新项目失败", pullErr)
-		c.logService.LogOperation(ctx, serviceId, "update_code", "failed", pullOutput, bizErr.Error(), time.Since(startTime))
+		bizErr := common.WrapError(common.ErrCodeCommandFailed, "更新项目失败", err)
+		c.logService.LogOperation(ctx, serviceId, operation, "failed", updateOutput, bizErr.Error(), time.Since(startTime))
 		c.mutex.Unlock()
-		return pullOutput, bizErr
+		return updateOutput, bizErr
 	}
 
+	// 更新代码后、重启服务前执行项目配置的前置脚本
+	hookOutput, hookErr := c.runPreRestartScript(ctx, service)
+	hookOutput = strings.TrimSpace(hookOutput)
+	if hookOutput != "" {
+		updateOutput = fmt.Sprintf("%s\n重启前置脚本输出:\n%s", updateOutput, hookOutput)
+	}
+	if hookErr != nil {
+		bizErr := common.WrapError(common.ErrCodeCommandFailed, "执行重启前置脚本失败", hookErr)
+		c.logService.LogOperation(ctx, serviceId, operation, "failed", updateOutput, bizErr.Error(), time.Since(startTime))
+		c.mutex.Unlock()
+		return updateOutput, bizErr
+	}
+
+	hasRestartCommand := strings.TrimSpace(service.CmdStart) != "" || strings.TrimSpace(service.CmdRestart) != ""
 	autoRestart := service.AutoRestart
-	if strings.TrimSpace(service.CmdStart) == "" && strings.TrimSpace(service.CmdRestart) == "" {
+	if force {
+		// 强制更新：只要配置了启动 / 重启命令就执行重启或启动
+		autoRestart = hasRestartCommand
+	} else if !hasRestartCommand {
 		// PHP-FPM 等无需进程管理的项目：仅更新代码，不重启
 		autoRestart = false
 	}
 	c.mutex.Unlock()
 
-	output := pullOutput
+	output := updateOutput
 	if autoRestart {
 		port := strconv.Itoa(int(service.Port))
 		running, _ := utils.IsPortInUse(port)
@@ -359,17 +402,46 @@ func (c *CommandService) UpdateCode(ctx context.Context, serviceId int64) (strin
 
 		if err != nil {
 			bizErr := common.WrapError(common.ErrCodeCommandFailed, "服务"+actionText+"失败", err)
-			combined := strings.TrimSpace(pullOutput + "\n" + restartOutput)
-			c.logService.LogOperation(ctx, serviceId, "update_code", "failed", combined, bizErr.Error(), time.Since(startTime))
+			combined := strings.TrimSpace(updateOutput + "\n" + restartOutput)
+			c.logService.LogOperation(ctx, serviceId, operation, "failed", combined, bizErr.Error(), time.Since(startTime))
 			return combined, bizErr
 		}
-		output = fmt.Sprintf("拉取输出:\n%s\n%s输出:\n%s", pullOutput, actionText, restartOutput)
+		output = fmt.Sprintf("更新代码输出:\n%s\n%s输出:\n%s", updateOutput, actionText, restartOutput)
 	} else {
-		output = fmt.Sprintf("拉取输出:\n%s", pullOutput)
+		output = fmt.Sprintf("更新代码输出:\n%s", updateOutput)
 	}
 
-	c.logService.LogOperation(ctx, serviceId, "update_code", "success", output, "", time.Since(startTime))
+	c.logService.LogOperation(ctx, serviceId, operation, "success", output, "", time.Since(startTime))
 	return output, nil
+}
+
+// forceUpdateGit 强制清理工作区后拉取代码
+func (c *CommandService) forceUpdateGit(ctx context.Context, dir string) (string, error) {
+	steps := [][]string{
+		{"checkout", "-f"},
+		{"clean", "-f"},
+		{"pull", "--ff-only"},
+	}
+	var outputs []string
+	for _, args := range steps {
+		out, err := utils.RunGit(ctx, dir, 60*time.Second, args...)
+		if trimmed := strings.TrimSpace(out); trimmed != "" {
+			outputs = append(outputs, fmt.Sprintf("$ git %s\n%s", strings.Join(args, " "), trimmed))
+		}
+		if err != nil {
+			return strings.Join(outputs, "\n"), fmt.Errorf("git %s 失败: %v", strings.Join(args, " "), err)
+		}
+	}
+	return strings.Join(outputs, "\n"), nil
+}
+
+// runPreRestartScript 执行更新代码后、重启服务前的前置脚本
+func (c *CommandService) runPreRestartScript(ctx context.Context, service *model.ServiceModel) (string, error) {
+	command := strings.TrimSpace(service.PreRestartCmd)
+	if command == "" {
+		return "", nil
+	}
+	return c.executeCommandWithTimeout(ctx, command, service.Dir, 60*time.Second)
 }
 
 // BatchOperation 批量操作服务 - 优化版本
@@ -453,6 +525,18 @@ func (c *CommandService) BatchOperation(ctx context.Context, serviceIds []int64,
 
 // executeCommand 执行命令 - 安全优化版本
 func (c *CommandService) executeCommand(ctx context.Context, command, workDir string) (string, error) {
+	timeout := c.commandTimeout
+	if timeout <= 0 {
+		timeout = 5 * time.Second
+	}
+	return c.executeCommandWithTimeout(ctx, command, workDir, timeout)
+}
+
+// executeCommandWithTimeout 使用指定超时执行命令
+func (c *CommandService) executeCommandWithTimeout(ctx context.Context, command, workDir string, timeout time.Duration) (string, error) {
+	if timeout <= 0 {
+		timeout = 5 * time.Second
+	}
 	if command == "" {
 		return "", fmt.Errorf("命令不能为空")
 	}
@@ -473,7 +557,7 @@ func (c *CommandService) executeCommand(ctx context.Context, command, workDir st
 	command = utils.SanitizeCommand(command)
 
 	// 创建带超时的上下文
-	cmdCtx, cancel := context.WithTimeout(ctx, c.commandTimeout)
+	cmdCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	var cmd *exec.Cmd

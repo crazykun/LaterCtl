@@ -61,6 +61,27 @@ func (w *WebhookController) Service(c *gin.Context) {
 	common.Success(c, result)
 }
 
+// Test 模拟 GitLab Push 事件触发一次 Webhook
+func (w *WebhookController) Test(c *gin.Context) {
+	serviceId, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || serviceId <= 0 {
+		webhookError(c, common.NewBusinessError(common.ErrCodeInvalidParam, "无效的服务ID"))
+		return
+	}
+	token := c.Param("token")
+	if token == "" {
+		webhookError(c, common.NewBusinessError(common.ErrCodePermissionDenied, "缺少Webhook Token"))
+		return
+	}
+
+	result, err := w.webhookService.TestServiceWebhook(c.Request.Context(), serviceId, token)
+	if err != nil {
+		webhookError(c, err)
+		return
+	}
+	common.Success(c, result)
+}
+
 // webhookError 返回Webhook错误，使用非2xx状态码便于平台识别失败
 func webhookError(c *gin.Context, err error) {
 	status := http.StatusInternalServerError
