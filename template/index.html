@@ -114,6 +114,16 @@
             padding: 6px 8px;
             box-shadow: 0 2px 8px rgba(0, 0, 0, .05);
         }
+        .force-update-hint {
+            margin: 4px 4px 8px;
+            padding: 8px 12px;
+            background: #fff7e6;
+            border: 1px solid #ffe7ba;
+            border-radius: 4px;
+            color: #8c6a1f;
+            font-size: 12px;
+            line-height: 1.7;
+        }
         .project-name {
             font-weight: 600;
         }
@@ -232,6 +242,15 @@
         .template-buttons .layui-btn {
             margin: 0;
         }
+        .form-hint {
+            color: #888;
+            font-size: 12px;
+            line-height: 1.8;
+            padding: 2px 0 2px;
+        }
+        .form-hint b {
+            color: #555;
+        }
         @media (max-width: 900px) {
             .stat-cards {
                 grid-template-columns: repeat(2, 1fr);
@@ -309,6 +328,9 @@
         </div>
 
         <div class="table-panel">
+            <div class="force-update-hint">
+                <b>强制更新说明：</b>git checkout -f → git clean -f → git pull --ff-only → 执行重启前置脚本（如 ./9507.sh）→ 重启服务（未配置启动命令时跳过）。会丢弃本地未提交修改并清理未忽略的未跟踪文件。
+            </div>
             <table id="demo" lay-filter="test"></table>
         </div>
     </div>
@@ -331,6 +353,56 @@
             return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
                 return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
             });
+        }
+
+        function testServiceWebhook(serviceId, token) {
+            if (!token) {
+                layer.msg('该服务暂无Webhook令牌');
+                return;
+            }
+            layer.confirm(
+                '将模拟 GitLab Push 事件触发一次 Webhook：<br>' +
+                '1. 校验 Webhook Token 与分支<br>' +
+                '2. 执行 git pull --ff-only<br>' +
+                '3. 执行重启前置脚本（如已配置）<br>' +
+                '4. 按「更新代码后自动重启」配置重启服务<br>' +
+                '5. 按项目配置发送通知<br><br>' +
+                '会真实拉取代码并可能重启服务，确定继续吗？',
+                { title: '测试 Webhook', area: ['520px', 'auto'] },
+                function (index) {
+                    layer.close(index);
+                    var loading = layer.load(2);
+                    $.ajax({
+                        url: base_url + 'webhook/service/' + serviceId + '/' + token + '/test',
+                        type: 'POST',
+                        dataType: 'json',
+                        success: function (r) {
+                            if (r && r.code === 0) {
+                                var d = r.data || {};
+                                var msg = d.updated ? '测试完成：代码已更新' : (d.reason || '测试完成');
+                                layer.msg(msg, { icon: 1, time: 2000 });
+                                if (typeof window.reloadServiceList === 'function') {
+                                    window.reloadServiceList();
+                                }
+                            } else {
+                                layer.alert((r && r.msg) || '测试失败');
+                            }
+                        },
+                        error: function (xhr) {
+                            var msg = '请求失败';
+                            try {
+                                msg = JSON.parse(xhr.responseText).msg || msg;
+                            } catch (e) {
+                                msg = xhr.responseText || msg;
+                            }
+                            layer.alert(msg);
+                        },
+                        complete: function () {
+                            layer.close(loading);
+                        }
+                    });
+                }
+            );
         }
 
         function buildServiceWebhookUrl(data) {
@@ -666,7 +738,7 @@
                     , { field: 'auto_restart', title: '更新后重启', width: 110, align: 'center', templet: function (d) { return d.auto_restart ? '<span style="color:#16baaa;">是</span>' : '<span style="color:#999;">否</span>'; } }
                     , { field: 'notify_urls', title: '项目通知', width: 100, align: 'center', templet: function (d) { return d.notify_urls ? '<span style="color:#16baaa;">已配置</span>' : '<span style="color:#999;">默认</span>'; } }
                     , { field: 'remark', title: '备注', minWidth: 140 }
-                    , { title: '操作', toolbar: '#bar', fixed: 'right', width: 300 }
+                    , { title: '操作', toolbar: '#bar', fixed: 'right', width: 440 }
                 ]]
             });
 
@@ -712,6 +784,23 @@
                     return;
                 }
 
+                if (layEvent === 'forceUpdate') {
+                    layer.confirm(
+                        '<div style="padding:12px 16px;line-height:2;">强制更新将执行：<br>' +
+                        '1. <code>git checkout -f</code><br>' +
+                        '2. <code>git clean -f</code><br>' +
+                        '3. <code>git pull --ff-only</code><br>' +
+                        '4. 执行「重启前置脚本」（如已配置，例如 ./9507.sh）<br>' +
+                        '5. 重启服务（未运行则启动；未配置启动命令时跳过）<br><br>' +
+                        '<b style="color:#ff5722;">会丢弃本地未提交修改，并删除未被 .gitignore 忽略的未跟踪文件。</b></div>',
+                        { title: '强制更新说明', area: ['540px', 'auto'] },
+                        function (index) {
+                            operation(index, data.id, 'cmd/force-update/');
+                        }
+                    );
+                    return;
+                }
+
                 if (layEvent === 'copyWebhook') {
                     var webhookUrl = buildServiceWebhookUrl(data);
                     if (!webhookUrl) {
@@ -719,6 +808,11 @@
                         return;
                     }
                     copyText(webhookUrl);
+                    return;
+                }
+
+                if (layEvent === 'testWebhook') {
+                    testServiceWebhook(data.id, data.webhook_token);
                     return;
                 }
 
@@ -852,6 +946,7 @@
 
             loadServiceTemplates();
             loadServices();
+            window.reloadServiceList = loadServices;
         });
 
         function showLogs(serviceId, serviceName) {
@@ -870,7 +965,8 @@
                     var opNames = {
                         start: '启动', stop: '停止', restart: '重启',
                         force_restart: '强制重启', kill: '强杀',
-                        update_code: '更新代码', webhook_update: 'Webhook更新'
+                        update_code: '更新代码', force_update: '强制更新',
+                        webhook_update: 'Webhook更新'
                     };
                     var html = '';
                     if (logs.length === 0) {
@@ -931,6 +1027,16 @@
                     '<label class="form-label">Webhook地址</label>' +
                     '<input type="text" class="layui-input form-control" id="' + prefix + '_webhook_url" readonly value="' + escapeHtml(webhookUrl) + '">' +
                     '<button type="button" class="layui-btn layui-btn-sm layui-btn-primary" onclick="copyText(document.getElementById(\'' + prefix + '_webhook_url\').value)">复制</button>' +
+                    '<button type="button" class="layui-btn layui-btn-sm layui-btn-warm" onclick="testServiceWebhook(' + data.id + ', \'' + (data.webhook_token || '') + '\')">测试</button>' +
+                    '</div>' +
+                    '<div class="form-row full">' +
+                    '<label class="form-label"></label>' +
+                    '<div class="form-hint">' +
+                    'GitLab 添加方法：进入项目 <b>Settings → Webhooks</b>（例如 ' +
+                    '<a href="http://git.zuhaowan.com.cn/go/zhw_quick/-/hooks" target="_blank" rel="noopener">http://git.zuhaowan.com.cn/go/zhw_quick/-/hooks</a>），' +
+                    'URL 填写上方 Webhook 地址；Trigger 勾选 <b>Push events</b>；分支填 <b>dev</b>（与上方「Webhook分支」一致）；' +
+                    '如内网 GitLab 使用自签证书或 HTTP，请关闭 <b>SSL verification</b>；保存后可点 Test → Push events 测试。' +
+                    '</div>' +
                     '</div>';
             }
 
@@ -964,6 +1070,10 @@
                 '<div class="form-row full">' +
                 '<label class="form-label">重启命令</label>' +
                 '<input type="text" class="layui-input form-control" id="' + prefix + '_cmd_restart" value="' + escapeHtml(data.cmd_restart || '') + '" placeholder="留空则执行停止 + 启动">' +
+                '</div>' +
+                '<div class="form-row full">' +
+                '<label class="form-label">重启前置脚本</label>' +
+                '<input type="text" class="layui-input form-control" id="' + prefix + '_pre_restart_cmd" value="' + escapeHtml(data.pre_restart_cmd || '') + '" placeholder="更新代码后、重启前执行，如 ./9507.sh（可留空）">' +
                 '</div>' +
                 '<div class="form-row">' +
                 '<label class="form-label">端口</label>' +
@@ -1049,6 +1159,7 @@
             var cmd_start = $.trim($('#' + prefix + '_cmd_start').val());
             var cmd_stop = $.trim($('#' + prefix + '_cmd_stop').val());
             var cmd_restart = $.trim($('#' + prefix + '_cmd_restart').val());
+            var pre_restart_cmd = $.trim($('#' + prefix + '_pre_restart_cmd').val());
             var port = parseInt($('#' + prefix + '_port').val(), 10) || 0;
             if (!title || !name || !dir || !port) {
                 layer.msg('请填写项目名称、项目目录和端口');
@@ -1067,6 +1178,7 @@
                 cmd_start: cmd_start,
                 cmd_stop: cmd_stop,
                 cmd_restart: cmd_restart,
+                pre_restart_cmd: pre_restart_cmd,
                 port: port,
                 remark: $.trim($('#' + prefix + '_remark').val()),
                 webhook_branch: $.trim($('#' + prefix + '_webhook_branch').val()) || 'dev',
@@ -1102,8 +1214,10 @@
         <a class="layui-btn layui-btn-xs layui-btn-warm" lay-event="stop">停止</a>
         <a class="layui-btn layui-btn-xs" lay-event="restart">重启</a>
         <a class="layui-btn layui-btn-xs layui-btn-normal" lay-event="updateCode">更新</a>
+        <a class="layui-btn layui-btn-xs layui-btn-danger" lay-event="forceUpdate" title="强制更新：checkout -f → clean -f → pull → 前置脚本 → 重启">强制更新</a>
         <a class="layui-btn layui-btn-xs layui-btn-primary" lay-event="edit">编辑</a>
         <a class="layui-btn layui-btn-xs layui-btn-normal" lay-event="copyWebhook">Webhook</a>
+        <a class="layui-btn layui-btn-xs layui-btn-warm" lay-event="testWebhook" title="模拟 GitLab Push 事件触发一次完整 Webhook 流程">测试</a>
         <a class="layui-btn layui-btn-xs" lay-event="more">
             更多
             <i class="layui-icon layui-icon-down"></i>

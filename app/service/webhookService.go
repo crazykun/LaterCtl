@@ -72,12 +72,9 @@ func (w *WebhookService) HandleServiceWebhook(ctx context.Context, serviceID int
 		return nil, err
 	}
 
-	expectedToken := strings.TrimSpace(service.WebhookToken)
-	if expectedToken == "" {
-		return nil, common.NewBusinessError(common.ErrCodePermissionDenied, "服务尚未生成Webhook令牌")
-	}
-	if subtle.ConstantTimeCompare([]byte(pathToken), []byte(expectedToken)) != 1 {
-		return nil, common.NewBusinessError(common.ErrCodePermissionDenied, "无效的Webhook Token")
+	expectedToken, err := validateServiceWebhookToken(service, pathToken)
+	if err != nil {
+		return nil, err
 	}
 
 	event, ignoredReason, err := parseWebhookEvent(headers, body, expectedToken)
@@ -103,6 +100,51 @@ func (w *WebhookService) HandleServiceWebhook(ctx context.Context, serviceID int
 	}
 
 	return w.processPushEvent(ctx, service, event)
+}
+
+func validateServiceWebhookToken(service *model.ServiceModel, pathToken string) (string, error) {
+	expectedToken := strings.TrimSpace(service.WebhookToken)
+	if expectedToken == "" {
+		return "", common.NewBusinessError(common.ErrCodePermissionDenied, "服务尚未生成Webhook令牌")
+	}
+	if subtle.ConstantTimeCompare([]byte(pathToken), []byte(expectedToken)) != 1 {
+		return "", common.NewBusinessError(common.ErrCodePermissionDenied, "无效的Webhook Token")
+	}
+	return expectedToken, nil
+}
+
+// TestServiceWebhook 模拟一次 GitLab push 事件触发完整 Webhook 流程
+func (w *WebhookService) TestServiceWebhook(ctx context.Context, serviceID int64, pathToken string) (*model.WebhookResult, error) {
+	service, err := w.serviceService.GetServiceById(ctx, serviceID)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := validateServiceWebhookToken(service, pathToken); err != nil {
+		return nil, err
+	}
+	if err := utils.IsValidDirectory(service.Dir); err != nil {
+		return nil, common.WrapError(common.ErrCodeInvalidParam, "服务工作目录无效", err)
+	}
+
+	branch := strings.TrimSpace(service.WebhookBranch)
+	if branch == "" {
+		branch, err = w.currentBranch(ctx, service.Dir)
+		if err != nil {
+			return nil, common.WrapError(common.ErrCodeCommandFailed, "获取当前Git分支失败", err)
+		}
+	}
+
+	headOutput, err := w.runGit(ctx, service.Dir, defaultBranchTimeout, "rev-parse", "HEAD")
+	if err != nil {
+		return nil, common.WrapError(common.ErrCodeCommandFailed, "获取当前提交失败", err)
+	}
+	headSha := strings.TrimSpace(headOutput)
+
+	event := &pushEvent{
+		Ref:   "refs/heads/" + branch,
+		After: headSha,
+	}
+	return w.processPushEventWithOptions(ctx, service, event, true)
 }
 
 func parseWebhookEvent(headers WebhookHeaders, body []byte, serviceToken string) (*pushEvent, string, error) {
@@ -167,6 +209,10 @@ func verifyGitHubSignature(body []byte, signature, secret string) error {
 }
 
 func (w *WebhookService) processPushEvent(ctx context.Context, service *model.ServiceModel, event *pushEvent) (*model.WebhookResult, error) {
+	return w.processPushEventWithOptions(ctx, service, event, false)
+}
+
+func (w *WebhookService) processPushEventWithOptions(ctx context.Context, service *model.ServiceModel, event *pushEvent, skipDedupe bool) (*model.WebhookResult, error) {
 	result := &model.WebhookResult{
 		ServiceId:   service.Id,
 		ServiceName: service.Name,
@@ -199,7 +245,7 @@ func (w *WebhookService) processPushEvent(ctx context.Context, service *model.Se
 	unlock := w.lockService(service.Id)
 	defer unlock()
 
-	if event.After != "" && w.isProcessed(service.Id, event.After) {
+	if !skipDedupe && event.After != "" && w.isProcessed(service.Id, event.After) {
 		result.Ignored = true
 		result.Reason = "该提交已处理，跳过重复推送"
 		return result, nil
@@ -228,13 +274,30 @@ func (w *WebhookService) processPushEvent(ctx context.Context, service *model.Se
 	startTime := time.Now()
 
 	pullOutput, err := w.pullProject(ctx, service.Dir, defaultGitTimeout)
-	result.Output = strings.TrimSpace(pullOutput)
 	if err != nil {
 		bizErr := common.WrapError(common.ErrCodeCommandFailed, "更新项目失败", err)
+		result.Output = strings.TrimSpace(pullOutput)
 		w.logService.LogOperation(ctx, service.Id, webhookLogOperation, "failed", pullOutput, bizErr.Error(), time.Since(startTime))
 		w.notifyUpdate(result, service, bizErr)
 		return result, bizErr
 	}
+
+	if strings.TrimSpace(service.PreRestartCmd) != "" {
+		hookOutput, hookErr := w.commandService.runPreRestartScript(ctx, service)
+		if trimmed := strings.TrimSpace(hookOutput); trimmed != "" {
+			pullOutput = fmt.Sprintf("%s\n重启前置脚本输出:\n%s", strings.TrimSpace(pullOutput), trimmed)
+		}
+		if hookErr != nil {
+			bizErr := common.WrapError(common.ErrCodeCommandFailed, "执行重启前置脚本失败", hookErr)
+			result.Output = strings.TrimSpace(pullOutput)
+			w.logService.LogOperation(ctx, service.Id, webhookLogOperation, "failed", pullOutput, bizErr.Error(), time.Since(startTime))
+			w.notifyUpdate(result, service, bizErr)
+			return result, bizErr
+		}
+	}
+
+	pullOutput = strings.TrimSpace(pullOutput)
+	result.Output = pullOutput
 	result.Updated = true
 	result.ReleaseNotes = w.lastCommitMessage(ctx, service.Dir)
 
