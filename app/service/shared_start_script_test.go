@@ -15,6 +15,12 @@ func TestSharedGoStartScriptRunsGoModTidy(t *testing.T) {
 	if !strings.Contains(goStartScriptTemplate, `if [ -f "./go.mod" ]`) {
 		t.Fatalf("shared go start script should only tidy when go.mod exists")
 	}
+	if !strings.Contains(goStartScriptTemplate, `[ -f "./$bin" ] && [ -x "./$bin" ]`) {
+		t.Fatalf("shared go start script must not pick directories as binary")
+	}
+	if !strings.Contains(goStartScriptTemplate, `nohup "$APP_BIN" "$@"`) {
+		t.Fatalf("shared go start script should forward args to binary")
+	}
 	// 旧模板用于识别清理，不应包含新逻辑
 	if strings.Contains(legacyGoStartScriptTemplate, "go mod tidy") {
 		t.Fatalf("legacy template must stay unchanged for cleanup matching")
