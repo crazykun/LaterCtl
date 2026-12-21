@@ -316,6 +316,11 @@
                     <label class="field-label">监听端口</label>
                     <input type="number" id="server_port" class="layui-input" min="1" max="65535" placeholder="10000">
                 </div>
+                <div class="field-row" style="grid-column: 1 / -1;">
+                    <label class="field-label">服务地址</label>
+                    <input type="text" id="server_service_url" class="layui-input" placeholder="如 192.0.2.10:10000 或 https://later.example.com">
+                    <div class="field-hint">用于生成服务 Webhook 地址，支持域名或 IP；未带协议默认 http，未带端口时自动使用上方监听端口；留空则使用浏览器当前访问地址。</div>
+                </div>
                 <div class="field-row">
                     <label class="field-label">读超时（秒）</label>
                     <input type="number" id="server_read_timeout" class="layui-input" min="0" max="86400">
@@ -504,6 +509,7 @@
                 server: {
                     host: $.trim($('#server_host').val()),
                     port: $.trim($('#server_port').val()),
+                    service_url: $.trim($('#server_service_url').val()),
                     read_timeout_seconds: parseInt($('#server_read_timeout').val(), 10) || 0,
                     write_timeout_seconds: parseInt($('#server_write_timeout').val(), 10) || 0,
                     idle_timeout_seconds: parseInt($('#server_idle_timeout').val(), 10) || 0
@@ -652,6 +658,7 @@
                     var server = data.server || {};
                     $('#server_host').val(server.host || '');
                     $('#server_port').val(server.port || '');
+                    $('#server_service_url').val(server.service_url || '');
                     $('#server_read_timeout').val(server.read_timeout_seconds || 0);
                     $('#server_write_timeout').val(server.write_timeout_seconds || 0);
                     $('#server_idle_timeout').val(server.idle_timeout_seconds || 0);

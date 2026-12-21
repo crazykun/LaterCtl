@@ -71,6 +71,7 @@ func UpdateBasicConfig(app AppConfig, server ServerConfig) error {
 		serverNode := ensureMappingChild(doc, "server")
 		setScalarChild(serverNode, "host", server.Host, "!!str")
 		setScalarChild(serverNode, "port", server.Port, "!!str")
+		setScalarChild(serverNode, "service_url", server.ServiceURL, "!!str")
 		setScalarChild(serverNode, "read_timeout", server.ReadTimeout.String(), "!!str")
 		setScalarChild(serverNode, "write_timeout", server.WriteTimeout.String(), "!!str")
 		setScalarChild(serverNode, "idle_timeout", server.IdleTimeout.String(), "!!str")
