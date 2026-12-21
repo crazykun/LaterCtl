@@ -34,6 +34,8 @@ func (s *ServiceService) CreateService(ctx context.Context, service *model.Servi
 
 	// 自动识别项目命令；Go 项目使用 LaterCtl 共享启动脚本
 	applyDetectedProjectCommands(service, false)
+	// 无命令项目（PHP-FPM）端口留空时默认 80
+	defaultCommandlessPort(service)
 
 	// 验证服务数据
 	if err := service.Validate(); err != nil {
@@ -91,6 +93,8 @@ func (s *ServiceService) UpdateService(ctx context.Context, service *model.Servi
 		strings.TrimSpace(service.CmdRestart) == "" {
 		applyDetectedProjectCommands(service, false)
 	}
+	// 无命令项目（PHP-FPM）端口留空时默认 80
+	defaultCommandlessPort(service)
 
 	// 验证服务数据
 	if err := service.Validate(); err != nil {
@@ -170,6 +174,13 @@ func generateWebhookToken() (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(buf), nil
+}
+
+// defaultCommandlessPort 无命令项目（PHP-FPM）端口留空时默认 80
+func defaultCommandlessPort(service *model.ServiceModel) {
+	if service != nil && service.IsCommandless() && service.Port == 0 {
+		service.Port = 80
+	}
 }
 
 // applyDetectedProjectCommands 根据项目目录自动识别启动 / 停止 / 重启命令
