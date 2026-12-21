@@ -123,7 +123,7 @@ Webhook 部署后异步发送到机器人，支持 **飞书 / 钉钉 / 企业微
 
 - **Go 项目**（有 `go.mod`）：`cmd_start` 指向 LaterCtl 共享启动脚本 `scripts/go-start.sh`（位于 LaterCtl 自身项目目录，启动时自动生成；**不再往业务项目里写 `start.sh`**）。脚本以「当前目录 = 业务项目目录」运行：先 `go mod tidy`（存在 `go.mod` 时），再在 `./logs/app.log` 后台启动可执行文件（按 `app` / `server` / `main` / `later_ctl` / `api` 顺序查找）
 - **EasySwoole 项目**：自动选取 `/usr/local/php*/bin/php` 最高版本，填充 `easyswoole server start -d` / `server stop`；重启命令留空，由 LaterCtl 执行「停止 + 启动」
-- **PHP-FPM 项目**：启动 / 停止 / 重启命令留空，更新代码只同步不重启；端口可留空，多个 PHP-FPM 项目可共用 80 等端口
+- **PHP-FPM 项目**：启动 / 停止 / 重启命令留空，更新代码只同步不重启；端口可留空（默认 80），多个 PHP-FPM 项目可共用 80 等端口
 - 端口自动识别：EasySwoole 读 `dev.php`；go-zero 项目读 `etc/*.yaml` 的 `Port` / `ListenOn`
 - 启动脚本模板在 `/settings` 维护，编辑服务时可点「快速模板」一键填充
 
