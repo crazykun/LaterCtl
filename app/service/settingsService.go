@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"later_ctl/app/common"
 	"later_ctl/app/config"
+	"net"
 	"net/url"
 	"strconv"
 	"strings"
@@ -47,6 +48,7 @@ type AppSettings struct {
 type ServerSettings struct {
 	Host                string `json:"host"`
 	Port                string `json:"port"`
+	ServiceURL          string `json:"service_url"`
 	ReadTimeoutSeconds  int    `json:"read_timeout_seconds"`
 	WriteTimeoutSeconds int    `json:"write_timeout_seconds"`
 	IdleTimeoutSeconds  int    `json:"idle_timeout_seconds"`
@@ -137,6 +139,7 @@ func (s *SettingsService) Get() *SettingsView {
 		Server: ServerSettings{
 			Host:                cfg.Server.Host,
 			Port:                cfg.Server.Port,
+			ServiceURL:          cfg.Server.ServiceURL,
 			ReadTimeoutSeconds:  durationSeconds(cfg.Server.ReadTimeout),
 			WriteTimeoutSeconds: durationSeconds(cfg.Server.WriteTimeout),
 			IdleTimeoutSeconds:  durationSeconds(cfg.Server.IdleTimeout),
@@ -204,6 +207,10 @@ func (s *SettingsService) SaveBasic(req *SaveBasicSettingsRequest) error {
 	if err != nil || port <= 0 || port > 65535 {
 		return common.NewBusinessError(common.ErrCodeInvalidParam, "服务端口必须在1-65535之间")
 	}
+	serviceURL, err := normalizeServiceURL(req.Server.ServiceURL, portStr)
+	if err != nil {
+		return common.NewBusinessError(common.ErrCodeInvalidParam, err.Error())
+	}
 
 	timeouts := []struct {
 		name  string
@@ -222,6 +229,7 @@ func (s *SettingsService) SaveBasic(req *SaveBasicSettingsRequest) error {
 	server := config.ServerConfig{
 		Host:         host,
 		Port:         strconv.Itoa(port),
+		ServiceURL:   serviceURL,
 		ReadTimeout:  time.Duration(req.Server.ReadTimeoutSeconds) * time.Second,
 		WriteTimeout: time.Duration(req.Server.WriteTimeoutSeconds) * time.Second,
 		IdleTimeout:  time.Duration(req.Server.IdleTimeoutSeconds) * time.Second,
@@ -372,6 +380,30 @@ func (s *SettingsService) SaveTemplates(req *SaveTemplatesRequest) error {
 		return nil
 	}
 	return config.UpdateServiceTemplates(templates)
+}
+
+// normalizeServiceURL 规范化服务地址（用于生成 Webhook 地址）
+// 支持域名或 IP；未带协议默认 http，未带端口时自动补上当前监听端口
+func normalizeServiceURL(raw, serverPort string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", nil
+	}
+	hadScheme := strings.Contains(raw, "://")
+	if !hadScheme {
+		raw = "http://" + raw
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.Hostname() == "" {
+		return "", fmt.Errorf("服务地址格式不正确，请填写域名、IP 或完整地址")
+	}
+	if !hadScheme && u.Port() == "" && strings.TrimSpace(serverPort) != "" {
+		u.Host = net.JoinHostPort(u.Hostname(), strings.TrimSpace(serverPort))
+	}
+	u.Path = strings.TrimRight(u.Path, "/")
+	u.RawQuery = ""
+	u.Fragment = ""
+	return strings.TrimRight(u.String(), "/"), nil
 }
 
 func normalizeDefaultRepoURL(raw string) (string, error) {
