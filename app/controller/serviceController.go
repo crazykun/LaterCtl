@@ -26,7 +26,7 @@ func NewServiceController() *ServiceController {
 }
 
 func (s *ServiceController) Index(c *gin.Context) {
-	c.HTML(200, "index.html", gin.H{})
+	c.HTML(200, "index.html", pageData())
 }
 
 // ListDirectories 列出服务器目录（用于选择项目目录）

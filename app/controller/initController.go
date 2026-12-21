@@ -19,7 +19,7 @@ func NewInitController(initService *service.InitService) *InitController {
 
 // Index 初始化页面
 func (s *InitController) Index(c *gin.Context) {
-	c.HTML(200, "init.html", gin.H{})
+	c.HTML(200, "init.html", pageData())
 }
 
 // Status 获取当前数据库配置（不含密码）
