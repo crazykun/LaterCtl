@@ -32,7 +32,7 @@ const defaultNotifyTemplate = `📦 **项目**：{{if .ProjectUrl}}[{{.ServiceNa
 🔌 **端口**：{{.Port}}
 👤 **操作人**：{{if .CommitAuthor}}{{.CommitAuthor}}{{else}}-{{end}}
 📄 **变更内容**：{{if .ReleaseNotes}}{{.ReleaseNotes}}{{else}}无{{end}}
-⚙️ **操作**：{{.ActionText}}
+📁 **部署目录**：{{if .Dir}}{{.Dir}}{{else}}-{{end}}
 {{if eq .Status "failed"}}❌{{else}}✅{{end}} **发布状态**：{{.StatusText}}
 🕒 **时间**：{{.Time}}
 🔗 **服务管理**：{{if .ConsoleUrl}}[打开控制台]({{.ConsoleUrl}}){{else}}无{{end}}{{if .Error}}
@@ -43,6 +43,7 @@ type NotifyData struct {
 	ServiceId     int64
 	ServiceName   string
 	Port          int64
+	Dir           string
 	Ref           string
 	Branch        string
 	CommitSha     string
