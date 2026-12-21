@@ -20,7 +20,7 @@ func NewSettingsController() *SettingsController {
 
 // Index 系统配置页面
 func (s *SettingsController) Index(c *gin.Context) {
-	c.HTML(200, "settings.html", gin.H{})
+	c.HTML(200, "settings.html", pageData())
 }
 
 // Get 获取系统配置
