@@ -433,9 +433,24 @@ func TestApplyNotifyMention(t *testing.T) {
 		t.Errorf("企微@渲染不符合预期: %s", wecom)
 	}
 
-	fallback := applyNotifyMention("自定义模板无操作人", mention, NotifyChannelFeishu)
-	if !strings.HasSuffix(fallback, "\n<at id=10001></at>") {
-		t.Errorf("未命中正文时应在末尾追加@: %s", fallback)
+	fallback := applyNotifyMention("自定义模板，不含任何人名信息", mention, NotifyChannelFeishu)
+	if !strings.HasSuffix(fallback, "\n👤 **操作人**：zhangsan <at id=10001></at>") {
+		t.Errorf("无操作人行时应在末尾补一行操作人: %s", fallback)
+	}
+
+	// 作者名在更早的行出现时，@ 必须落在操作人行内
+	multi := "📄 变更：zhangsan 提交\n👤 操作人：zhangsan\n🕒 时间：now"
+	feishuMulti := applyNotifyMention(multi, mention, NotifyChannelFeishu)
+	if !strings.Contains(feishuMulti, "操作人：zhangsan <at id=10001></at>") ||
+		strings.Contains(feishuMulti, "zhangsan 提交 <at") ||
+		strings.Count(feishuMulti, "\n") != strings.Count(multi, "\n") {
+		t.Errorf("作者名提前出现时@应落在操作人行: %s", feishuMulti)
+	}
+
+	// 操作人行存在但没渲染作者名时，在该行尾附加
+	dash := applyNotifyMention("👤 操作人：-\n📄 变更：fix", mention, NotifyChannelFeishu)
+	if !strings.Contains(dash, "操作人：- <at id=10001></at>") {
+		t.Errorf("操作人行无作者名时应在行尾附加@: %s", dash)
 	}
 
 	if got := applyNotifyMention(body, nil, NotifyChannelFeishu); got != body {
