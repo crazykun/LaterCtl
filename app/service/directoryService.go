@@ -63,7 +63,7 @@ mkdir -p "$(dirname "$LOG_FILE")"
 
 if [ -z "$APP_BIN" ]; then
     for bin in app server main later_ctl api; do
-        if [ -x "./$bin" ]; then
+        if [ -f "./$bin" ] && [ -x "./$bin" ]; then
             APP_BIN="./$bin"
             break
         fi
@@ -80,7 +80,7 @@ if [ -f "./go.mod" ]; then
     go mod tidy
 fi
 
-nohup "$APP_BIN" >> "$LOG_FILE" 2>&1 &
+nohup "$APP_BIN" "$@" >> "$LOG_FILE" 2>&1 &
 echo $! > "./app.pid"
 echo "started $APP_BIN (pid $!)"
 `
