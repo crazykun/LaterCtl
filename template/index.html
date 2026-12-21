@@ -43,6 +43,21 @@
             letter-spacing: .3px;
             color: var(--text);
         }
+        .page-header h2 a.home-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            color: inherit;
+            text-decoration: none;
+            transition: color .2s;
+        }
+        .page-header h2 a.home-link .layui-icon {
+            font-size: 19px;
+            color: var(--primary);
+        }
+        .page-header h2 a.home-link:hover {
+            color: var(--primary-dark);
+        }
         .page-subtitle {
             margin: 5px 0 0;
             color: var(--muted);
@@ -805,7 +820,7 @@
     <div class="page-wrap">
         <div class="page-header">
             <div>
-                <h2>服务管理</h2>
+                <h2><a class="home-link" href="/" title="点击返回首页（清除筛选并刷新）"><i class="layui-icon layui-icon-home"></i>服务管理</a></h2>
                 <p class="page-subtitle">共管理 <b id="header_service_total">0</b> 个服务节点 · 支持进程控制、代码更新、Webhook 自动部署与消息通知</p>
             </div>
             <div class="page-actions">
