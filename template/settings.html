@@ -271,6 +271,50 @@
         .actions .layui-btn {
             margin-right: 0;
         }
+        .settings-tabs {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            margin-bottom: 14px;
+            padding: 0 4px;
+            border-bottom: 1px solid var(--border);
+            flex-wrap: wrap;
+        }
+        .settings-tabs .tab-btn {
+            appearance: none;
+            -webkit-appearance: none;
+            border: none;
+            background: transparent;
+            padding: 9px 14px;
+            margin-bottom: -1px;
+            font-size: 14px;
+            color: var(--muted);
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            border-bottom: 2px solid transparent;
+            border-radius: 8px 8px 0 0;
+            transition: color .15s, background .15s, border-color .15s;
+        }
+        .settings-tabs .tab-btn:hover {
+            color: var(--text);
+            background: #f8fafc;
+        }
+        .settings-tabs .tab-btn.active {
+            color: var(--primary-dark);
+            border-bottom-color: var(--primary);
+            font-weight: 600;
+        }
+        .tab-panel {
+            display: none;
+        }
+        .tab-panel.active {
+            display: block;
+        }
+        .tab-panel .panel-title {
+            display: none;
+        }
         @media (max-width: 720px) {
             .page-header {
                 flex-wrap: wrap;
@@ -310,7 +354,14 @@
             </div>
         </div>
 
-        <div class="panel">
+        <div class="settings-tabs" id="settings_tabs">
+            <button type="button" class="tab-btn active" data-tab="basic">基础配置</button>
+            <button type="button" class="tab-btn" data-tab="database">数据库配置</button>
+            <button type="button" class="tab-btn" data-tab="notify">机器人通知</button>
+            <button type="button" class="tab-btn" data-tab="templates">启动脚本模板</button>
+        </div>
+
+        <div class="panel tab-panel active" data-tab-panel="basic">
             <div class="panel-title">基础配置</div>
             <div class="panel-desc">修改应用信息与 HTTP 监听配置。</div>
             <div class="form-grid">
@@ -370,7 +421,7 @@
             </div>
         </div>
 
-        <div class="panel">
+        <div class="panel tab-panel" data-tab-panel="database">
             <div class="panel-title">数据库配置</div>
             <div class="panel-desc">配置 MySQL 连接信息。密码不会回显，留空表示保持原密码不变。</div>
             <div class="form-grid">
@@ -407,7 +458,7 @@
             </div>
         </div>
 
-        <div class="panel">
+        <div class="panel tab-panel" data-tab-panel="notify">
             <div class="panel-title">默认机器人通知</div>
 
             <div class="field-row">
@@ -472,7 +523,7 @@
             </div>
         </div>
 
-        <div class="panel">
+        <div class="panel tab-panel" data-tab-panel="templates">
             <div class="panel-title">通用启动脚本模板</div>
             <div class="panel-desc">
                 添加或编辑服务时可以一键应用这些模板。关闭 / 重启命令留空时，将由服务管理工具根据端口停止或执行停止 + 启动。
@@ -587,6 +638,34 @@
 
         layui.use(['layer'], function () {
             var layer = layui.layer;
+
+            var tabStorageKey = 'laterctl_settings_tab';
+            function activateSettingsTab(name) {
+                var $buttons = $('.settings-tabs .tab-btn');
+                var matched = $buttons.filter(function () { return $(this).data('tab') === name; });
+                if (matched.length === 0) {
+                    name = $buttons.first().data('tab');
+                    matched = $buttons.first();
+                }
+                $buttons.removeClass('active');
+                matched.addClass('active');
+                $('.tab-panel').removeClass('active').filter(function () {
+                    return $(this).data('tab-panel') === name;
+                }).addClass('active');
+                try { localStorage.setItem(tabStorageKey, name); } catch (e) {}
+                try { history.replaceState(null, '', '#' + name); } catch (e) {}
+            }
+            $('.settings-tabs').on('click', '.tab-btn', function () {
+                activateSettingsTab($(this).data('tab'));
+            });
+            (function () {
+                var initial = '';
+                try { initial = localStorage.getItem(tabStorageKey) || ''; } catch (e) {}
+                if (location.hash) {
+                    initial = location.hash.replace(/^#/, '');
+                }
+                activateSettingsTab(initial);
+            })();
 
             function showResult(r, successMsg) {
                 if (r && r.code === 0) {
