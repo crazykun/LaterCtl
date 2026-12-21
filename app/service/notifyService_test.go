@@ -50,6 +50,7 @@ func TestRenderNotifyMessage(t *testing.T) {
 		ServiceId:    1,
 		ServiceName:  "my-app",
 		Port:         9507,
+		Dir:          "/data/wwwroot/my-app",
 		Branch:       "dev",
 		CommitSha:    "abcdef1234567890",
 		CommitAuthor: "张三",
@@ -69,7 +70,7 @@ func TestRenderNotifyMessage(t *testing.T) {
 		"🔌 **端口**：9507",
 		"👤 **操作人**：张三",
 		"📄 **变更内容**：修复登录问题",
-		"⚙️ **操作**：重启服务",
+		"📁 **部署目录**：/data/wwwroot/my-app",
 		"✅ **发布状态**：成功",
 		"🔗 **服务管理**：[打开控制台](http://192.0.2.10:10000/?service_id=1)",
 	} {
@@ -77,7 +78,7 @@ func TestRenderNotifyMessage(t *testing.T) {
 			t.Errorf("default message missing %q:\n%s", want, msg)
 		}
 	}
-	for _, removed := range []string{"任务编号", "分支:", "(ID:"} {
+	for _, removed := range []string{"任务编号", "分支:", "(ID:", "⚙️ **操作**"} {
 		if strings.Contains(msg, removed) {
 			t.Errorf("default message should not contain %q:\n%s", removed, msg)
 		}
