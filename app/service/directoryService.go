@@ -75,6 +75,11 @@ if [ -z "$APP_BIN" ]; then
     exit 1
 fi
 
+if [ -f "./go.mod" ]; then
+    echo "go mod tidy..."
+    go mod tidy
+fi
+
 nohup "$APP_BIN" >> "$LOG_FILE" 2>&1 &
 echo $! > "./app.pid"
 echo "started $APP_BIN (pid $!)"
