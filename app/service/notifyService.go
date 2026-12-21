@@ -646,15 +646,43 @@ func notifyMentionTag(mention *NotifyUserMention, channel NotifyChannel) string 
 	return ""
 }
 
-// applyNotifyMention 把渠道 @ 标签加到消息中操作人后面；消息中找不到操作人时追加到末尾
+// applyNotifyMention 把渠道 @ 标签加到消息「操作人」行内作者名后面；
+// 操作人行没有作者名时在该行尾附加；消息中没有操作人行时在末尾补一行操作人
 func applyNotifyMention(body string, mention *NotifyUserMention, channel NotifyChannel) string {
 	tag := notifyMentionTag(mention, channel)
 	if tag == "" {
 		return body
 	}
 	author := strings.TrimSpace(mention.Author)
-	if author != "" && strings.Contains(body, author) {
+	if author == "" {
+		return body
+	}
+
+	if lineStart, lineEnd := findNotifyOperatorLine(body); lineStart >= 0 {
+		line := body[lineStart:lineEnd]
+		if strings.Contains(line, author) {
+			line = strings.Replace(line, author, author+" "+tag, 1)
+		} else {
+			line = line + " " + tag
+		}
+		return body[:lineStart] + line + body[lineEnd:]
+	}
+
+	if strings.Contains(body, author) {
 		return strings.Replace(body, author, author+" "+tag, 1)
 	}
-	return body + "\n" + tag
+	return body + "\n👤 **操作人**：" + author + " " + tag
+}
+
+// findNotifyOperatorLine 定位消息中「操作人」所在行的起止偏移，不存在时返回 (-1, -1)
+func findNotifyOperatorLine(body string) (int, int) {
+	idx := strings.Index(body, "操作人")
+	if idx < 0 {
+		return -1, -1
+	}
+	start := strings.LastIndex(body[:idx], "\n") + 1
+	if nl := strings.Index(body[start:], "\n"); nl >= 0 {
+		return start, start + nl
+	}
+	return start, len(body)
 }
