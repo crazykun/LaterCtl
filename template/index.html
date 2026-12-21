@@ -943,6 +943,7 @@
             bindHint('force_update_hint', 'force_update_hint_toggle', 'laterctl_force_update_hint_collapsed', '强制更新说明');
         })();
         var defaultRepoUrl = '';
+        var configuredServiceUrl = '';
         var serviceTableId = 'serviceTable';
         var autoRefreshTimer = null;
         var dirPickerTarget = 'i';
@@ -990,16 +991,28 @@
             }
         }
 
+        function normalizeServiceBaseUrl(url) {
+            url = $.trim(url || '').replace(/\/+$/, '');
+            if (!/^https?:\/\//i.test(url)) {
+                return '';
+            }
+            return url;
+        }
+
         function loadDefaultRepoConfig() {
             $.ajax({
                 url: base_url + 'settings',
                 type: 'GET',
                 dataType: 'json',
                 success: function (r) {
-                    if (r && r.code === 0 && r.data && r.data.app) {
-                        defaultRepoUrl = normalizeRepoBase(r.data.app.default_repo);
-                        renderDefaultRepoHint();
+                    if (!r || r.code !== 0 || !r.data) {
+                        return;
                     }
+                    var app = r.data.app || {};
+                    defaultRepoUrl = normalizeRepoBase(app.default_repo);
+                    renderDefaultRepoHint();
+                    var server = r.data.server || {};
+                    configuredServiceUrl = normalizeServiceBaseUrl(server.service_url);
                 }
             });
         }
@@ -1058,7 +1071,8 @@
             if (!data || !data.webhook_token) {
                 return '';
             }
-            return window.location.origin + '/api/v1/webhook/service/' + data.id + '/' + data.webhook_token;
+            var baseUrl = configuredServiceUrl || normalizeServiceBaseUrl(window.location.origin);
+            return baseUrl + '/api/v1/webhook/service/' + data.id + '/' + data.webhook_token;
         }
 
         function copyText(text) {
