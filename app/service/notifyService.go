@@ -208,6 +208,14 @@ func (n *NotifyService) Send(ctx context.Context, data NotifyData, cfg *config.N
 		timeout = 5 * time.Second
 	}
 
+	// 解析提交作者 @ 映射，匹配不到时保持纯文本行为
+	var mention *NotifyUserMention
+	if mentions, err := ParseNotifyUserMap(cfg.UserMap); err != nil {
+		log.Printf("解析通知@映射配置失败: %v", err)
+	} else {
+		mention = findNotifyMention(mentions, data.CommitAuthor)
+	}
+
 	var (
 		wg   sync.WaitGroup
 		mu   sync.Mutex
@@ -221,7 +229,7 @@ func (n *NotifyService) Send(ctx context.Context, data NotifyData, cfg *config.N
 		wg.Add(1)
 		go func(target string) {
 			defer wg.Done()
-			if sendErr := n.sendOne(ctx, target, title, body, failed, timeout); sendErr != nil {
+			if sendErr := n.sendOne(ctx, target, title, body, failed, timeout, mention); sendErr != nil {
 				wrapped := fmt.Errorf("通知地址 %s 发送失败: %w", maskNotifyURL(target), sendErr)
 				log.Printf("%v", wrapped)
 				mu.Lock()
@@ -236,12 +244,13 @@ func (n *NotifyService) Send(ctx context.Context, data NotifyData, cfg *config.N
 }
 
 // sendOne 向单个机器人地址发送消息
-func (n *NotifyService) sendOne(ctx context.Context, rawURL, title, body string, failed bool, timeout time.Duration) error {
+func (n *NotifyService) sendOne(ctx context.Context, rawURL, title, body string, failed bool, timeout time.Duration, mention *NotifyUserMention) error {
 	channel, err := detectNotifyChannel(rawURL)
 	if err != nil {
 		return err
 	}
 
+	body = applyNotifyMention(body, mention, channel)
 	payload, err := buildNotifyPayload(channel, title, truncateNotifyText(body, channel), failed)
 	if err != nil {
 		return err
@@ -558,4 +567,94 @@ func maskNotifyURL(raw string) string {
 		return "invalid-url"
 	}
 	return u.Scheme + "://" + u.Host + "/***"
+}
+
+// NotifyUserMention 提交作者与机器人 @ 标识的映射，渠道字段留空表示该渠道不 @
+type NotifyUserMention struct {
+	Author         string // Git 用户名或邮箱
+	FeishuID       string // 飞书 OpenID / UserID
+	DingTalkMobile string // 钉钉注册手机号
+	WeComUserID    string // 企业微信 UserID
+}
+
+// ParseNotifyUserMap 解析@映射配置，每行: Git用户名 | 飞书UserID | 钉钉手机号 | 企微UserID（后三列按需填写，#开头为注释）
+func ParseNotifyUserMap(raw string) ([]NotifyUserMention, error) {
+	entries := make([]NotifyUserMention, 0, 8)
+	for i, line := range strings.Split(strings.ReplaceAll(raw, "\r\n", "\n"), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		fields := strings.Split(line, "|")
+		for j := range fields {
+			fields[j] = strings.TrimSpace(fields[j])
+		}
+		if fields[0] == "" {
+			return nil, fmt.Errorf("第 %d 行缺少 Git 用户名", i+1)
+		}
+		entry := NotifyUserMention{Author: fields[0]}
+		if len(fields) > 1 {
+			entry.FeishuID = fields[1]
+		}
+		if len(fields) > 2 {
+			entry.DingTalkMobile = fields[2]
+		}
+		if len(fields) > 3 {
+			entry.WeComUserID = fields[3]
+		}
+		if entry.FeishuID == "" && entry.DingTalkMobile == "" && entry.WeComUserID == "" {
+			return nil, fmt.Errorf("第 %d 行未填写任何 @ 标识（飞书UserID / 钉钉手机号 / 企微UserID）", i+1)
+		}
+		entries = append(entries, entry)
+	}
+	return entries, nil
+}
+
+// findNotifyMention 按提交作者查找映射（忽略大小写与首尾空白）
+func findNotifyMention(entries []NotifyUserMention, author string) *NotifyUserMention {
+	author = strings.TrimSpace(author)
+	if author == "" || len(entries) == 0 {
+		return nil
+	}
+	for i := range entries {
+		if strings.EqualFold(strings.TrimSpace(entries[i].Author), author) {
+			return &entries[i]
+		}
+	}
+	return nil
+}
+
+// notifyMentionTag 按渠道生成对应的 @ 语法标签
+func notifyMentionTag(mention *NotifyUserMention, channel NotifyChannel) string {
+	if mention == nil {
+		return ""
+	}
+	switch channel {
+	case NotifyChannelFeishu:
+		if mention.FeishuID != "" {
+			return fmt.Sprintf("<at id=%s></at>", mention.FeishuID)
+		}
+	case NotifyChannelDingTalk:
+		if mention.DingTalkMobile != "" {
+			return "@" + mention.DingTalkMobile
+		}
+	case NotifyChannelWeCom:
+		if mention.WeComUserID != "" {
+			return fmt.Sprintf("<@%s>", mention.WeComUserID)
+		}
+	}
+	return ""
+}
+
+// applyNotifyMention 把渠道 @ 标签加到消息中操作人后面；消息中找不到操作人时追加到末尾
+func applyNotifyMention(body string, mention *NotifyUserMention, channel NotifyChannel) string {
+	tag := notifyMentionTag(mention, channel)
+	if tag == "" {
+		return body
+	}
+	author := strings.TrimSpace(mention.Author)
+	if author != "" && strings.Contains(body, author) {
+		return strings.Replace(body, author, author+" "+tag, 1)
+	}
+	return body + "\n" + tag
 }

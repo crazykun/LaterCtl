@@ -432,6 +432,13 @@
             </div>
 
             <div class="field-row">
+                <label class="field-label">@ 提交人映射（每行一个）</label>
+                <textarea id="notify_user_map" class="layui-textarea" rows="4"
+                    placeholder="# Git用户名 | 飞书UserID | 钉钉手机号 | 企微UserID（后三列按需填写）&#10;zhangsan | 10001&#10;lisi | ou_xxxxxxxx | 138xxxx0000"></textarea>
+                <div class="field-hint">通知「操作人」会按此映射 @ 到具体的人：飞书填 OpenID 或 UserID，钉钉填注册手机号，企微填 UserID；未匹配的提交人保持纯文本，# 开头为注释。</div>
+            </div>
+
+            <div class="field-row">
                 <label class="field-label">服务管理访问地址</label>
                 <input type="text" id="notify_console_url" class="layui-input"
                     placeholder="http://192.0.2.10:10000/">
@@ -573,6 +580,7 @@
                 template: $('#notify_template').val(),
                 ci_url_template: $.trim($('#notify_ci_url_template').val()),
                 console_url: $.trim($('#notify_console_url').val()),
+                user_map: $('#notify_user_map').val(),
                 timeout_seconds: parseInt($('#notify_timeout').val(), 10) || 5
             };
         }
@@ -708,6 +716,7 @@
                     $('#notify_template').val(notify.template || '');
                     $('#notify_ci_url_template').val(notify.ci_url_template || '');
                     $('#notify_console_url').val(notify.console_url || '');
+                    $('#notify_user_map').val(notify.user_map || '');
                     $('#notify_timeout').val(notify.timeout_seconds || 5);
 
                     $('#templateList').empty();

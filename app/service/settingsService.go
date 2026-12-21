@@ -23,6 +23,7 @@ type NotifySettingsView struct {
 	Template       string   `json:"template"`
 	CIURLTemplate  string   `json:"ci_url_template"`
 	ConsoleURL     string   `json:"console_url"`
+	UserMap        string   `json:"user_map"`
 	TimeoutSeconds int      `json:"timeout_seconds"`
 }
 
@@ -87,6 +88,7 @@ type SaveNotifySettingsRequest struct {
 	Template       string   `json:"template"`
 	CIURLTemplate  string   `json:"ci_url_template"`
 	ConsoleURL     string   `json:"console_url"`
+	UserMap        string   `json:"user_map"`
 	TimeoutSeconds int      `json:"timeout_seconds"`
 }
 
@@ -158,6 +160,7 @@ func (s *SettingsService) Get() *SettingsView {
 			Template:       notifyTemplate,
 			CIURLTemplate:  cfg.Notify.CIURLTemplate,
 			ConsoleURL:     cfg.Notify.ConsoleURL,
+			UserMap:        cfg.Notify.UserMap,
 			TimeoutSeconds: notifyTimeout,
 		},
 		Templates: config.GetServiceTemplates(),
@@ -474,6 +477,13 @@ func buildNotifyConfig(req *SaveNotifySettingsRequest) (config.NotifyConfig, err
 		return config.NotifyConfig{}, common.NewBusinessError(common.ErrCodeInvalidParam, err.Error())
 	}
 
+	userMap := strings.TrimSpace(req.UserMap)
+	if userMap != "" {
+		if _, err := ParseNotifyUserMap(userMap); err != nil {
+			return config.NotifyConfig{}, common.NewBusinessError(common.ErrCodeInvalidParam, "通知@映射格式错误: "+err.Error())
+		}
+	}
+
 	return config.NotifyConfig{
 		Enabled:       req.Enabled,
 		URLs:          urls,
@@ -481,6 +491,7 @@ func buildNotifyConfig(req *SaveNotifySettingsRequest) (config.NotifyConfig, err
 		Template:      templateText,
 		CIURLTemplate: ciURLTemplate,
 		ConsoleURL:    consoleURL,
+		UserMap:       userMap,
 		Timeout:       time.Duration(timeoutSeconds) * time.Second,
 	}, nil
 }
