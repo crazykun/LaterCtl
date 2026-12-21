@@ -21,7 +21,7 @@ func NewLogController() *LogController {
 
 // Index 操作日志页面
 func (l *LogController) Index(c *gin.Context) {
-	c.HTML(200, "logs.html", gin.H{})
+	c.HTML(200, "logs.html", pageData())
 }
 
 // List 分页查询操作日志
