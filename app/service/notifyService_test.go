@@ -360,3 +360,121 @@ func TestNotifyServiceSendErrors(t *testing.T) {
 		t.Fatalf("expected unknown channel error, got: %v", errs)
 	}
 }
+
+func TestParseNotifyUserMap(t *testing.T) {
+	raw := "# 注释行\nzhangsan | 10001 | 138xxxx0000\nlisi | ou_abc123\n\nwangwu | | | wangwu_wecom"
+	entries, err := ParseNotifyUserMap(raw)
+	if err != nil {
+		t.Fatalf("解析失败: %v", err)
+	}
+	if len(entries) != 3 {
+		t.Fatalf("期望 3 条映射, 实际 %d: %+v", len(entries), entries)
+	}
+	if entries[0].Author != "zhangsan" || entries[0].FeishuID != "10001" || entries[0].DingTalkMobile != "138xxxx0000" {
+		t.Errorf("第一条解析结果不符合预期: %+v", entries[0])
+	}
+	if entries[2].WeComUserID != "wangwu_wecom" || entries[2].FeishuID != "" {
+		t.Errorf("第三条解析结果不符合预期: %+v", entries[2])
+	}
+}
+
+func TestParseNotifyUserMapInvalid(t *testing.T) {
+	cases := []struct {
+		name string
+		raw  string
+	}{
+		{"缺少Git用户名", "| 10001"},
+		{"未填写任何@标识", "zhangsan"},
+	}
+	for _, c := range cases {
+		if _, err := ParseNotifyUserMap(c.raw); err == nil {
+			t.Errorf("%s: 期望返回错误, 实际通过", c.name)
+		}
+	}
+}
+
+func TestFindNotifyMention(t *testing.T) {
+	entries := []NotifyUserMention{
+		{Author: "zhangsan", FeishuID: "10001"},
+		{Author: "lisi", DingTalkMobile: "138xxxx0000"},
+	}
+	if m := findNotifyMention(entries, "Zhangsan"); m == nil || m.FeishuID != "10001" {
+		t.Errorf("大小写匹配失败: %+v", m)
+	}
+	if m := findNotifyMention(entries, " unknown "); m != nil {
+		t.Errorf("未知作者不应匹配: %+v", m)
+	}
+	if m := findNotifyMention(entries, ""); m != nil {
+		t.Errorf("空作者不应匹配: %+v", m)
+	}
+}
+
+func TestApplyNotifyMention(t *testing.T) {
+	mention := &NotifyUserMention{
+		Author:         "zhangsan",
+		FeishuID:       "10001",
+		DingTalkMobile: "138xxxx0000",
+		WeComUserID:    "zhangsan_wecom",
+	}
+	body := "👤 操作人：zhangsan\n📄 变更：fix"
+
+	feishu := applyNotifyMention(body, mention, NotifyChannelFeishu)
+	if !strings.Contains(feishu, "zhangsan <at id=10001></at>") || strings.Count(feishu, "\n") != strings.Count(body, "\n") {
+		t.Errorf("飞书@渲染不符合预期: %s", feishu)
+	}
+
+	dingtalk := applyNotifyMention(body, mention, NotifyChannelDingTalk)
+	if !strings.Contains(dingtalk, "zhangsan @138xxxx0000") {
+		t.Errorf("钉钉@渲染不符合预期: %s", dingtalk)
+	}
+
+	wecom := applyNotifyMention(body, mention, NotifyChannelWeCom)
+	if !strings.Contains(wecom, "zhangsan <@zhangsan_wecom>") {
+		t.Errorf("企微@渲染不符合预期: %s", wecom)
+	}
+
+	fallback := applyNotifyMention("自定义模板无操作人", mention, NotifyChannelFeishu)
+	if !strings.HasSuffix(fallback, "\n<at id=10001></at>") {
+		t.Errorf("未命中正文时应在末尾追加@: %s", fallback)
+	}
+
+	if got := applyNotifyMention(body, nil, NotifyChannelFeishu); got != body {
+		t.Errorf("无映射时应保持原文: %s", got)
+	}
+}
+
+func TestNotifyServiceSendWithMention(t *testing.T) {
+	var server *httptest.Server
+	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]interface{}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("decode: %v", err)
+		}
+		card, _ := body["card"].(map[string]interface{})
+		elements, _ := card["elements"].([]interface{})
+		first, _ := elements[0].(map[string]interface{})
+		textObj, _ := first["text"].(map[string]interface{})
+		text, _ := textObj["content"].(string)
+		if !strings.Contains(text, "zhangsan <at id=10001></at>") {
+			t.Errorf("飞书消息缺少@标签: %q", text)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"code":0,"msg":"success"}`))
+	}))
+	defer server.Close()
+
+	errs := NewNotifyService().Send(context.Background(), NotifyData{
+		ServiceName:  "demo-service",
+		CommitAuthor: "zhangsan",
+		Action:       "restart",
+		Status:       "success",
+	}, &config.NotifyConfig{
+		Enabled: true,
+		URLs:    []string{server.URL + "/open-apis/bot/v2/hook/test"},
+		UserMap: "zhangsan | 10001",
+		Timeout: 2 * time.Second,
+	})
+	if len(errs) != 0 {
+		t.Fatalf("Send returned errors: %v", errs)
+	}
+}
