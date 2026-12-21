@@ -46,6 +46,31 @@
             color: var(--muted);
             font-size: 13px;
         }
+        .breadcrumb {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            margin-bottom: 10px;
+            font-size: 13px;
+            color: var(--muted);
+        }
+        .breadcrumb a {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            color: var(--muted);
+            text-decoration: none;
+            transition: color .2s;
+        }
+        .breadcrumb a:hover {
+            color: var(--primary);
+        }
+        .breadcrumb .crumb-sep {
+            color: #cbd5e1;
+        }
+        .breadcrumb .crumb-current {
+            color: var(--text-secondary);
+        }
         .page-actions {
             display: flex;
             align-items: center;
@@ -425,6 +450,11 @@
 
 <body>
     <div class="page-wrap">
+        <nav class="breadcrumb">
+            <a href="/"><i class="layui-icon layui-icon-home"></i>首页</a>
+            <span class="crumb-sep">/</span>
+            <span class="crumb-current">操作日志</span>
+        </nav>
         <div class="page-header">
             <div>
                 <h2>操作日志</h2>
