@@ -428,6 +428,7 @@ func (s *ServiceService) buildServiceStatus(service model.ServiceModel, portList
 		Status:       0, // 默认停止状态
 		Pid:          "",
 		Process:      "",
+		RepoUrl:      RepoWebURL(service.Dir),
 	}
 
 	port := strconv.Itoa(int(service.Port))

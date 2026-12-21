@@ -490,7 +490,7 @@
             <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="reset_btn">重置</button>
             <div class="filter-spacer"></div>
             <label class="switch-label">
-                <input type="checkbox" id="auto_refresh">
+                <input type="checkbox" id="auto_refresh" checked>
                 <span class="switch-slider"></span>
                 <span>15秒自动刷新</span>
             </label>
@@ -722,6 +722,15 @@
                 }
                 if ($(this).is(':checked')) {
                     autoTimer = setInterval(loadLogs, 15000);
+                }
+            });
+
+            if ($('#auto_refresh').is(':checked')) {
+                autoTimer = setInterval(loadLogs, 15000);
+            }
+            document.addEventListener('visibilitychange', function () {
+                if (!document.hidden) {
+                    loadLogs();
                 }
             });
 

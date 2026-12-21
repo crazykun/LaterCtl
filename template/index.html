@@ -373,7 +373,7 @@
             display: flex;
             align-items: flex-start;
             gap: 8px;
-            margin: 0 0 10px;
+            margin: 14px 0 0;
             padding: 9px 12px;
             background: #f0f9ff;
             border: 1px solid #bae6fd;
@@ -420,7 +420,7 @@
             display: flex;
             align-items: flex-start;
             gap: 8px;
-            margin: 0 0 10px;
+            margin: 10px 0 0;
             padding: 9px 12px;
             background: #fffbeb;
             border: 1px solid #fde68a;
@@ -809,6 +809,55 @@
         .form-hint b {
             color: #555;
         }
+        .repo-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            max-width: 100%;
+            color: var(--primary-dark);
+            text-decoration: none;
+            font-size: 12px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .repo-link:hover {
+            text-decoration: underline;
+            color: var(--primary);
+        }
+        .repo-link .layui-icon {
+            font-size: 13px;
+            flex: 0 0 auto;
+        }
+        .server-info {
+            margin-top: 12px;
+            padding: 12px 16px;
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, .04);
+        }
+        .server-info-title {
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--text-secondary);
+            margin-bottom: 8px;
+        }
+        .server-info-grid {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px 20px;
+            font-size: 12px;
+            color: var(--text-secondary);
+            line-height: 1.8;
+        }
+        .server-info-item {
+            white-space: nowrap;
+        }
+        .server-info-label {
+            color: var(--muted);
+            margin-right: 5px;
+        }
         @media (max-width: 900px) {
             .stat-cards {
                 grid-template-columns: repeat(2, 1fr);
@@ -900,21 +949,27 @@
         </div>
 
         <div class="table-panel">
-            <div class="usage-hint" id="usage_hint">
-                <span class="hint-icon">?</span>
-                <div class="hint-body">
-                    <b>使用说明：</b><span class="hint-text">GitLab 进入项目 <b>Settings → Webhooks</b><span id="usage_gitlab_example"></span>，URL 填服务的 Webhook 地址（行尾「更多 → 复制 Webhook 地址」）；Trigger 勾选 <b>Push events</b>；分支填 <b>dev</b>（与列表「Webhook 分支」一致）；自签证书或 HTTP 请关闭 <b>SSL verification</b>；保存后可点 <b>Test → Push events</b> 测试。</span>
-                </div>
-                <button type="button" class="hint-toggle" id="usage_hint_toggle">收起</button>
-            </div>
-            <div class="force-update-hint" id="force_update_hint">
-                <span class="hint-icon">!</span>
-                <div class="hint-body">
-                    <b>强制更新：</b><span class="hint-text">git checkout -f → git clean -f → git pull --ff-only → 执行重启前置脚本（如 ./9507.sh）→ 重启服务（未配置启动命令时跳过）。会丢弃本地未提交修改并清理未忽略的未跟踪文件，可在行尾「更多」菜单中使用。</span>
-                </div>
-                <button type="button" class="hint-toggle" id="force_update_hint_toggle">收起</button>
-            </div>
             <table id="demo" lay-filter="test"></table>
+        </div>
+
+        <div class="usage-hint" id="usage_hint">
+            <span class="hint-icon">?</span>
+            <div class="hint-body">
+                <b>使用说明：</b><span class="hint-text">GitLab 进入项目 <b>Settings → Webhooks</b><span id="usage_gitlab_example"></span>，URL 填服务的 Webhook 地址（行尾「更多 → 复制 Webhook 地址」）；Trigger 勾选 <b>Push events</b>；分支填 <b>dev</b>（与服务的 Webhook 分支一致，可在编辑弹窗修改）；自签证书或 HTTP 请关闭 <b>SSL verification</b>；保存后可点 <b>Test → Push events</b> 测试。</span>
+            </div>
+            <button type="button" class="hint-toggle" id="usage_hint_toggle">收起</button>
+        </div>
+        <div class="force-update-hint" id="force_update_hint">
+            <span class="hint-icon">!</span>
+            <div class="hint-body">
+                <b>强制更新：</b><span class="hint-text">git checkout -f → git clean -f → git pull --ff-only → 执行重启前置脚本（如 ./9507.sh）→ 重启服务（未配置启动命令时跳过）。会丢弃本地未提交修改并清理未忽略的未跟踪文件，可在行尾「更多」菜单中使用。</span>
+            </div>
+            <button type="button" class="hint-toggle" id="force_update_hint_toggle">收起</button>
+        </div>
+
+        <div class="server-info" id="server_info">
+            <div class="server-info-title">服务器信息</div>
+            <div class="server-info-grid" id="server_info_grid">加载中...</div>
         </div>
     </div>
 
@@ -1470,10 +1525,14 @@
                             (dir ? '<button type="button" class="copy-dir-btn" lay-event="copyDir" title="复制目录"><i class="layui-icon layui-icon-file-b"></i></button>' : '') +
                             '</div>';
                     } }
-                    , { field: 'port', title: '端口', width: 74, align: 'center', sort: true, templet: function (d) { return d.port ? '<span class="port-pill">' + escapeHtml(d.port) + '</span>' : '-'; } }
+                    , { field: 'repo_url', title: '仓库', width: 150, align: 'center', templet: function (d) {
+                        if (!d.repo_url) { return '<span class="remark-text">-</span>'; }
+                        var label = String(d.repo_url).replace(/\/+$/, '').split('/').slice(-2).join('/');
+                        return '<a class="repo-link" href="' + escapeHtml(d.repo_url) + '" target="_blank" rel="noopener noreferrer" title="' + escapeHtml(d.repo_url) + '"><i class="layui-icon layui-icon-link"></i>' + escapeHtml(label) + '</a>';
+                    } }
+                    , { field: 'port', title: '端口', width: 100, align: 'center', sort: true, templet: function (d) { return d.port ? '<span class="port-pill">' + escapeHtml(d.port) + '</span>' : '-'; } }
                     , { field: 'status', title: '状态', width: 98, align: 'center', templet: function (d) { return d.status == 1 ? '<span class="status-badge status-badge-running">运行中</span>' : '<span class="status-badge status-badge-stopped">已停止</span>'; } }
                     , { field: 'pid', title: 'PID', width: 76, templet: function (d) { return d.pid ? '<span class="pid-text">' + escapeHtml(d.pid) + '</span>' : '<span class="remark-text">-</span>'; } }
-                    , { field: 'webhook_branch', title: 'Webhook 分支', width: 122, align: 'center', templet: function (d) { return '<span class="branch-pill">' + escapeHtml(d.webhook_branch || 'dev') + '</span>'; } }
                     , { field: 'auto_restart', title: '更新后重启', width: 96, align: 'center', templet: function (d) { return d.auto_restart ? '<span class="badge badge-on">✓ 是</span>' : '<span class="badge badge-off">— 否</span>'; } }
                     , { field: 'notify_urls', title: '项目通知', width: 88, align: 'center', templet: function (d) { return d.notify_enabled === false ? '<span class="badge badge-off">关闭</span>' : (d.notify_urls ? '<span class="badge badge-on">已配置</span>' : '<span class="badge badge-off">默认</span>'); } }
                     , { field: 'remark', title: '备注', minWidth: 84, templet: function (d) { return d.remark ? '<span class="remark-text">' + escapeHtml(d.remark) + '</span>' : '<span class="remark-text">-</span>'; } }
@@ -1727,8 +1786,44 @@
             loadServiceTemplates();
             loadDefaultRepoConfig();
             loadServices();
+            loadSystemInfo();
             window.reloadServiceList = loadServices;
         });
+
+        function loadSystemInfo() {
+            $.ajax({
+                url: base_url + 'system/info',
+                type: 'GET',
+                dataType: 'json',
+                success: function (r) {
+                    if (!r || r.code !== 0 || !r.data) {
+                        $('#server_info_grid').text('-');
+                        return;
+                    }
+                    var info = r.data;
+                    var items = [
+                        ['主机名', info.hostname],
+                        ['系统', info.os],
+                        ['内核', info.kernel],
+                        ['架构', info.arch],
+                        ['CPU', info.num_cpu ? info.num_cpu + ' 核' : ''],
+                        ['Go', info.go_version],
+                        ['版本', info.app_version],
+                        ['启动时间', info.started_at],
+                        ['已运行', info.uptime]
+                    ];
+                    var html = '';
+                    $.each(items, function (_, it) {
+                        if (!it[1]) { return; }
+                        html += '<span class="server-info-item"><span class="server-info-label">' + it[0] + '</span>' + escapeHtml(String(it[1])) + '</span>';
+                    });
+                    $('#server_info_grid').html(html || '-');
+                },
+                error: function () {
+                    $('#server_info_grid').text('-');
+                }
+            });
+        }
 
         function showLogs(serviceId, serviceName) {
             var loading = layer.load(2);
