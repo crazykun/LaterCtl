@@ -96,6 +96,7 @@ type NotifyConfig struct {
 	Template      string        `mapstructure:"template"`
 	CIURLTemplate string        `mapstructure:"ci_url_template"`
 	ConsoleURL    string        `mapstructure:"console_url"`
+	UserMap       string        `mapstructure:"user_map"`
 	Timeout       time.Duration `mapstructure:"timeout"`
 }
 
