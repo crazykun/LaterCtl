@@ -36,7 +36,7 @@ func NewLogService(db *gorm.DB) *LogService {
 	service := &LogService{
 		db:            db,
 		batchSize:     50,
-		flushInterval: 5 * time.Second,
+		flushInterval: 1 * time.Second,
 		channelSize:   1000,
 		stopChannel:   make(chan struct{}),
 	}
@@ -56,7 +56,7 @@ func (l *LogService) startLogProcessor() {
 
 		// 批量处理日志
 		batch := make([]model.ServiceLog, 0, 100)
-		ticker := time.NewTicker(5 * time.Second) // 每5秒批量写入一次
+		ticker := time.NewTicker(1 * time.Second) // 每1秒批量写入一次
 		defer ticker.Stop()
 
 		for {
