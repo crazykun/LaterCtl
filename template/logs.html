@@ -7,200 +7,418 @@
     <title>操作日志 - 服务管理</title>
     <link href="//unpkg.com/layui@2.9.8/dist/css/layui.css" rel="stylesheet">
     <style>
+        :root {
+            --primary: #10b981;
+            --primary-dark: #059669;
+            --bg: #f8fafc;
+            --card: #ffffff;
+            --border: #eef0f4;
+            --text: #0f172a;
+            --text-secondary: #475569;
+            --muted: #64748b;
+        }
         body {
-            background: #f5f7fa;
+            background: var(--bg);
             padding: 20px 0 40px;
+            color: var(--text);
         }
         .page-wrap {
             width: 96%;
-            max-width: 1500px;
+            max-width: 1560px;
             margin: 0 auto;
         }
         .page-header {
             display: flex;
             align-items: center;
             justify-content: space-between;
-            margin-bottom: 16px;
+            gap: 16px;
+            margin-bottom: 18px;
         }
         .page-header h2 {
             margin: 0;
-            font-size: 22px;
-            font-weight: 600;
+            font-size: 23px;
+            font-weight: 700;
+            letter-spacing: .3px;
+            color: var(--text);
         }
-        .page-actions a {
-            margin-left: 8px;
+        .page-subtitle {
+            margin: 5px 0 0;
+            color: var(--muted);
+            font-size: 13px;
+        }
+        .page-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-shrink: 0;
+        }
+        .page-actions .layui-btn {
+            margin-left: 0;
+            border-radius: 8px;
+            height: 34px;
+            line-height: 34px;
+            padding: 0 13px;
+            font-size: 13px;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            transition: all .16s ease;
+        }
+        .page-actions .layui-btn i {
+            font-size: 14px;
+        }
+        .page-actions .btn-ghost {
+            background: var(--card);
+            color: var(--text-secondary);
+            border: 1px solid #e2e8f0;
+        }
+        .page-actions .btn-ghost:hover {
+            color: var(--primary-dark);
+            border-color: #a7f3d0;
+            background: #f0fdf9;
         }
         .filter-panel {
-            background: #fff;
-            border-radius: 8px;
-            padding: 14px 16px;
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 12px 14px;
             margin-bottom: 14px;
-            box-shadow: 0 2px 8px rgba(0, 0, 0, .05);
+            box-shadow: 0 2px 8px rgba(15, 23, 42, .04);
             display: flex;
             flex-wrap: wrap;
             gap: 10px;
             align-items: center;
         }
-        .filter-panel select,
-        .filter-panel input[type="text"] {
+        .filter-panel select {
             height: 36px;
             padding: 0 10px;
-            border: 1px solid #eee;
-            border-radius: 4px;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
             outline: none;
+            background: #f8fafc;
+            color: var(--text-secondary);
+            font-size: 13px;
+            box-sizing: border-box;
+            transition: border-color .15s ease, box-shadow .15s ease, background .15s ease;
+        }
+        .filter-panel select:focus {
+            border-color: var(--primary);
             background: #fff;
+            box-shadow: 0 0 0 2px rgba(16, 185, 129, .12);
+        }
+        .filter-panel .layui-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            height: 36px;
+            line-height: 36px;
+            padding: 0 13px;
+            margin: 0;
+            border-radius: 8px;
+            font-size: 13px;
+            transition: all .16s ease;
+        }
+        .filter-panel .layui-btn i {
             font-size: 13px;
         }
-        .filter-panel select:focus,
-        .filter-panel input:focus {
-            border-color: #16b777;
+        .filter-panel .layui-btn:not(.layui-btn-primary) {
+            background: var(--primary);
+            border: 1px solid var(--primary);
+            color: #fff;
+            box-shadow: 0 2px 6px rgba(16, 185, 129, .2);
+        }
+        .filter-panel .layui-btn:not(.layui-btn-primary):hover {
+            background: var(--primary-dark);
+            border-color: var(--primary-dark);
+        }
+        .filter-panel .layui-btn-primary {
+            background: #fff;
+            border: 1px solid #e2e8f0;
+            color: var(--text-secondary);
+        }
+        .filter-panel .layui-btn-primary:hover {
+            color: var(--primary-dark);
+            border-color: #a7f3d0;
+            background: #f0fdf9;
         }
         .filter-service {
-            width: 200px;
+            width: 210px;
         }
         .filter-op {
             width: 150px;
         }
         .filter-status {
-            width: 110px;
+            width: 120px;
         }
         .filter-spacer {
             flex: 1;
         }
-        .inline-check {
+        .switch-label {
             display: inline-flex;
             align-items: center;
-            gap: 6px;
+            gap: 7px;
             cursor: pointer;
             user-select: none;
-            font-size: 13px;
-            color: #555;
+            color: var(--muted);
+            font-size: 12px;
+            white-space: nowrap;
         }
-        .inline-check input {
-            width: 15px;
-            height: 15px;
+        .switch-label input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+            position: absolute;
+        }
+        .switch-slider {
+            position: relative;
+            width: 32px;
+            height: 18px;
+            border-radius: 9px;
+            background: #cbd5e1;
+            transition: background .18s ease;
+            flex-shrink: 0;
+        }
+        .switch-slider::after {
+            content: "";
+            position: absolute;
+            left: 2px;
+            top: 2px;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: #fff;
+            box-shadow: 0 1px 2px rgba(15, 23, 42, .2);
+            transition: transform .18s ease;
+        }
+        .switch-label input:checked + .switch-slider {
+            background: var(--primary);
+        }
+        .switch-label input:checked + .switch-slider::after {
+            transform: translateX(14px);
         }
         .table-panel {
-            background: #fff;
-            border-radius: 8px;
-            padding: 12px 14px;
-            box-shadow: 0 2px 8px rgba(0, 0, 0, .05);
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 10px 12px 12px;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, .04);
+        }
+        #log_list {
+            overflow-x: auto;
         }
         .log-table {
             width: 100%;
-            border-collapse: collapse;
+            min-width: 900px;
+            border-collapse: separate;
+            border-spacing: 0;
             font-size: 13px;
         }
         .log-table th,
         .log-table td {
-            padding: 10px 12px;
-            border-bottom: 1px solid #f0f0f0;
+            padding: 11px 12px;
+            border-bottom: 1px solid #f1f5f9;
             text-align: left;
-            vertical-align: top;
+            vertical-align: middle;
         }
         .log-table th {
-            background: #fafafa;
-            color: #555;
+            background: #f8fafc;
+            color: var(--muted);
             font-weight: 600;
+            font-size: 12px;
             white-space: nowrap;
+            border-bottom: 1px solid var(--border);
         }
-        .log-table tr:hover td {
-            background: #fafcff;
+        .log-table th:first-child {
+            border-radius: 6px 0 0 6px;
+        }
+        .log-table th:last-child {
+            border-radius: 0 6px 6px 0;
+        }
+        .log-table tbody tr {
+            transition: background .15s ease;
+        }
+        .log-table tbody tr:hover td {
+            background: #f8fafc;
         }
         .log-time {
             white-space: nowrap;
-            color: #666;
+            color: #64748b;
             width: 150px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 12px;
         }
         .log-service {
             width: 150px;
+            font-weight: 600;
+            color: var(--text);
         }
         .log-op {
             white-space: nowrap;
             width: 110px;
+            color: var(--text-secondary);
         }
         .log-status {
-            width: 80px;
+            width: 86px;
             white-space: nowrap;
         }
-        .status-success {
-            color: #16baaa;
+        .status-success,
+        .status-failed {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 2px 9px;
+            border-radius: 12px;
+            font-size: 12px;
             font-weight: 600;
+            line-height: 20px;
+            white-space: nowrap;
+        }
+        .status-success::before,
+        .status-failed::before {
+            content: "";
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: currentColor;
+        }
+        .status-success {
+            color: #059669;
+            background: #ecfdf5;
         }
         .status-failed {
-            color: #ff5722;
-            font-weight: 600;
+            color: #dc2626;
+            background: #fef2f2;
         }
         .log-duration {
             white-space: nowrap;
             width: 90px;
-            color: #888;
+            color: #94a3b8;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 12px;
         }
         .log-preview {
             max-width: 520px;
-            color: #666;
+            color: var(--muted);
             word-break: break-all;
+            font-size: 12px;
+            line-height: 1.55;
             display: -webkit-box;
             -webkit-line-clamp: 2;
             -webkit-box-orient: vertical;
             overflow: hidden;
         }
+        .log-table .layui-btn {
+            margin: 0;
+            padding: 0 8px;
+            height: 24px;
+            line-height: 24px;
+            font-size: 12px;
+            border-radius: 6px;
+            background: #eff6ff;
+            color: #1d4ed8;
+            border: 1px solid #bfdbfe;
+            white-space: nowrap;
+        }
+        .log-table .layui-btn:hover {
+            background: #dbeafe;
+            border-color: #93c5fd;
+            color: #1d4ed8;
+        }
         .empty-tip {
-            padding: 40px;
+            padding: 48px 20px;
             text-align: center;
-            color: #999;
+            color: #94a3b8;
+            font-size: 13px;
         }
         .pager {
             display: flex;
             align-items: center;
             justify-content: flex-end;
-            gap: 10px;
+            flex-wrap: wrap;
+            gap: 8px;
             padding: 14px 4px 2px;
-            color: #666;
-            font-size: 13px;
+            color: var(--muted);
+            font-size: 12px;
         }
         .pager select {
             height: 30px;
-            border: 1px solid #eee;
-            border-radius: 4px;
-            padding: 0 6px;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            padding: 0 8px;
+            background: #f8fafc;
+            color: var(--text-secondary);
+            outline: none;
+            font-size: 12px;
+        }
+        .pager select:focus {
+            border-color: var(--primary);
+        }
+        .pager-btn {
+            height: 30px;
+            padding: 0 12px;
+            border: 1px solid #e2e8f0;
+            background: #fff;
+            border-radius: 6px;
+            cursor: pointer;
+            color: var(--text-secondary);
+            font-size: 12px;
+            transition: all .15s ease;
+        }
+        .pager-btn:hover:not(:disabled) {
+            background: #f0fdf9;
+            border-color: #a7f3d0;
+            color: var(--primary-dark);
+        }
+        .pager-btn:disabled {
+            opacity: .45;
+            cursor: not-allowed;
         }
         .detail-meta {
-            margin-bottom: 12px;
-            line-height: 1.8;
-            color: #444;
+            margin-bottom: 14px;
+            padding: 12px 14px;
+            background: #f8fafc;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            line-height: 1.9;
+            color: var(--text-secondary);
             font-size: 13px;
+        }
+        .detail-meta b {
+            color: var(--text);
         }
         .detail-block-title {
             font-weight: 600;
-            margin: 12px 0 6px;
-            color: #333;
+            margin: 14px 0 6px;
+            color: #334155;
             font-size: 13px;
         }
         .detail-pre {
             white-space: pre-wrap;
             word-break: break-all;
-            background: #1e1e1e;
-            color: #e6e6e6;
-            border-radius: 6px;
-            padding: 12px;
+            background: #0f172a;
+            color: #e2e8f0;
+            border-radius: 8px;
+            padding: 14px;
             max-height: 340px;
             overflow: auto;
             font-size: 12px;
-            line-height: 1.6;
+            line-height: 1.65;
             margin: 0;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
         }
-        .pager-btn {
-            border: 1px solid #e2e2e2;
-            background: #fff;
-            border-radius: 4px;
-            padding: 5px 12px;
-            cursor: pointer;
-            color: #333;
-        }
-        .pager-btn:disabled {
-            opacity: .4;
-            cursor: not-allowed;
+        @media (max-width: 720px) {
+            .page-header {
+                flex-wrap: wrap;
+            }
+            .filter-service,
+            .filter-op,
+            .filter-status {
+                width: 100%;
+            }
+            .filter-spacer {
+                display: none;
+            }
         }
     </style>
 </head>
@@ -208,10 +426,13 @@
 <body>
     <div class="page-wrap">
         <div class="page-header">
-            <h2>操作日志</h2>
+            <div>
+                <h2>操作日志</h2>
+                <p class="page-subtitle">查看服务启动、停止、更新与 Webhook 操作记录及命令输出</p>
+            </div>
             <div class="page-actions">
-                <a class="layui-btn layui-btn-sm layui-btn-primary" href="/">返回控制台</a>
-                <a class="layui-btn layui-btn-sm layui-btn-primary" href="/settings">配置面板</a>
+                <a class="layui-btn layui-btn-sm btn-ghost" href="/"><i class="layui-icon layui-icon-console"></i>返回控制台</a>
+                <a class="layui-btn layui-btn-sm btn-ghost" href="/settings"><i class="layui-icon layui-icon-set"></i>配置面板</a>
             </div>
         </div>
 
@@ -235,14 +456,15 @@
                 <option value="success">成功</option>
                 <option value="failed">失败</option>
             </select>
-            <button type="button" class="layui-btn layui-btn-sm" id="search_btn">查询</button>
+            <button type="button" class="layui-btn layui-btn-sm" id="search_btn"><i class="layui-icon layui-icon-search"></i>查询</button>
             <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="reset_btn">重置</button>
             <div class="filter-spacer"></div>
-            <label class="inline-check">
+            <label class="switch-label">
                 <input type="checkbox" id="auto_refresh">
+                <span class="switch-slider"></span>
                 <span>15秒自动刷新</span>
             </label>
-            <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="refresh_btn">刷新</button>
+            <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="refresh_btn"><i class="layui-icon layui-icon-refresh"></i>刷新</button>
         </div>
 
         <div class="table-panel">
