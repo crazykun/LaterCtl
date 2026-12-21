@@ -41,9 +41,10 @@ type ServiceModel struct {
 
 type ServiceStatusModel struct {
 	ServiceModel
-	Status  int    `json:"status"`  // 0: 停止, 1: 运行中
-	Pid     string `json:"pid"`     // 进程ID
-	Process string `json:"process"` // 进程名称
+	Status  int    `json:"status"`   // 0: 停止, 1: 运行中
+	Pid     string `json:"pid"`      // 进程ID
+	Process string `json:"process"`  // 进程名称
+	RepoUrl string `json:"repo_url"` // 项目仓库网页地址（由 git origin 远程地址推导）
 }
 
 func (s ServiceModel) TableName() string {
