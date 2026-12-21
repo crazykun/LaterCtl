@@ -32,7 +32,7 @@ func (s *ServiceService) CreateService(ctx context.Context, service *model.Servi
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 
-	// 自动识别项目命令；Go 项目自动生成 start.sh
+	// 自动识别项目命令；Go 项目使用 LaterCtl 共享启动脚本
 	applyDetectedProjectCommands(service, false)
 
 	// 验证服务数据
@@ -173,15 +173,19 @@ func generateWebhookToken() (string, error) {
 }
 
 // applyDetectedProjectCommands 根据项目目录自动识别启动 / 停止 / 重启命令
-// Go 项目会自动生成通用 start.sh（不覆盖已有脚本）
+// Go 项目统一使用 LaterCtl 内置的共享启动脚本（scripts/go-start.sh），不再往业务项目目录写脚本
 func applyDetectedProjectCommands(service *model.ServiceModel, overwrite bool) {
 	detection, err := DetectProjectTemplate(service.Dir)
 	if err != nil || detection.ProjectType == "unknown" {
 		return
 	}
 
-	if overwrite ||
-		strings.TrimSpace(service.CmdStart) == "" {
+	goProject := detection.ProjectType == "go"
+	cmdStart := strings.TrimSpace(service.CmdStart)
+	legacyGoStart := goProject && cmdStart == "./start.sh"
+	useDetectedStart := overwrite || cmdStart == "" || legacyGoStart
+
+	if useDetectedStart {
 		service.CmdStart = detection.CmdStart
 	}
 	if overwrite ||
@@ -193,12 +197,12 @@ func applyDetectedProjectCommands(service *model.ServiceModel, overwrite bool) {
 		service.CmdRestart = detection.CmdRestart
 	}
 
-	if detection.ProjectType == "go" && detection.NeedGenerateScript {
+	if goProject && useDetectedStart {
 		if _, _, err := GenerateGoStartScriptAt(service.Dir); err != nil {
-			// 脚本生成失败不阻塞服务创建，用户仍可手动填写命令
+			// 共享脚本生成失败不阻塞服务创建，用户仍可手动填写命令
 			return
 		}
-		service.CmdStart = "./start.sh"
+		service.CmdStart = detection.CmdStart
 	}
 }
 

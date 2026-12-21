@@ -62,28 +62,40 @@ func TestListDirectories(t *testing.T) {
 }
 
 func TestDetectProjectTemplate(t *testing.T) {
+	sharedProjectDir := t.TempDir()
+	prevProjectDir := goStartProjectDir
+	goStartProjectDir = func() string { return sharedProjectDir }
+	t.Cleanup(func() { goStartProjectDir = prevProjectDir })
+
 	goDir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(goDir, "go.mod"), []byte("module demo\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
+	sharedPath := filepath.Join(sharedProjectDir, "scripts", "go-start.sh")
 	detection, err := DetectProjectTemplate(goDir)
 	if err != nil {
 		t.Fatalf("detect go project failed: %v", err)
 	}
-	if detection.ProjectType != "go" || detection.CmdStart != "./start.sh" || !detection.NeedGenerateScript {
+	if detection.ProjectType != "go" || detection.CmdStart != sharedPath || detection.StartScript != sharedPath || !detection.NeedGenerateScript {
 		t.Fatalf("unexpected go detection: %+v", detection)
 	}
 
 	scriptPath, created, err := GenerateGoStartScriptAt(goDir)
-	if err != nil || !created {
-		t.Fatalf("generate go script failed: path=%q created=%v err=%v", scriptPath, created, err)
+	if err != nil || !created || scriptPath != sharedPath {
+		t.Fatalf("generate shared go script failed: path=%q created=%v err=%v", scriptPath, created, err)
 	}
 	info, err := os.Stat(scriptPath)
 	if err != nil || info.IsDir() {
-		t.Fatalf("start script was not created: %v", err)
+		t.Fatalf("shared start script was not created: %v", err)
+	}
+	if fileExists(filepath.Join(goDir, "start.sh")) {
+		t.Fatalf("project dir must not receive start.sh anymore")
+	}
+	if _, createdAgain, err := GenerateGoStartScriptAt(goDir); err != nil || createdAgain {
+		t.Fatalf("second ensure should not rewrite: created=%v err=%v", createdAgain, err)
 	}
 	detection, err = DetectProjectTemplate(goDir)
-	if err != nil || !detection.StartScriptExists || detection.NeedGenerateScript {
+	if err != nil || !detection.StartScriptExists || detection.NeedGenerateScript || detection.CmdStart != sharedPath {
 		t.Fatalf("unexpected go detection after generate: %+v err=%v", detection, err)
 	}
 

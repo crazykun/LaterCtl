@@ -67,7 +67,7 @@ func (s *ServiceController) GenerateStartScript(c *gin.Context) {
 	common.Success(c, gin.H{
 		"script_path": scriptPath,
 		"created":     created,
-		"cmd_start":   "./start.sh",
+		"cmd_start":   scriptPath,
 	})
 }
 

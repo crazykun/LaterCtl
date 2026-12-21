@@ -1305,11 +1305,11 @@
                         fillProjectCommands(prefix, {
                             project_type: 'go',
                             project_name: 'Go 项目',
-                            cmd_start: r.data.cmd_start || './start.sh',
+                            cmd_start: r.data.cmd_start || r.data.script_path || '',
                             cmd_stop: '',
                             cmd_restart: ''
                         });
-                        layer.msg('已生成 Go 启动脚本 start.sh');
+                        layer.msg('已启用共享 Go 启动脚本 go-start.sh');
                     } else {
                         layer.alert((r && r.msg) || '生成启动脚本失败');
                     }
@@ -1838,7 +1838,7 @@
                 renderTemplateButtons(prefix) +
                 '<div class="form-row full">' +
                 '<label class="form-label">启动命令</label>' +
-                '<input type="text" class="layui-input form-control" id="' + prefix + '_cmd_start" value="' + escapeHtml(data.cmd_start || '') + '" placeholder="如 ./start.sh；PHP-FPM 项目可留空">' +
+                '<input type="text" class="layui-input form-control" id="' + prefix + '_cmd_start" value="' + escapeHtml(data.cmd_start || '') + '" placeholder="Go 项目自动使用共享启动脚本；PHP-FPM 项目可留空">' +
                 '</div>' +
                 '<div class="form-row full">' +
                 '<label class="form-label">停止命令</label>' +
