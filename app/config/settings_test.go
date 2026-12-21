@@ -206,6 +206,7 @@ server:
 	server := ServerConfig{
 		Host:         "0.0.0.0",
 		Port:         "10001",
+		ServiceURL:   "http://192.0.2.10:10001",
 		ReadTimeout:  45 * time.Second,
 		WriteTimeout: 45 * time.Second,
 		IdleTimeout:  90 * time.Second,
@@ -233,6 +234,7 @@ server:
 		Server struct {
 			Host         string `yaml:"host"`
 			Port         string `yaml:"port"`
+			ServiceURL   string `yaml:"service_url"`
 			ReadTimeout  string `yaml:"read_timeout"`
 			WriteTimeout string `yaml:"write_timeout"`
 			IdleTimeout  string `yaml:"idle_timeout"`
@@ -245,7 +247,7 @@ server:
 		parsed.App.DefaultRepo != app.DefaultRepo {
 		t.Fatalf("saved app config mismatch: %+v", parsed.App)
 	}
-	if parsed.Server.Host != "0.0.0.0" || parsed.Server.Port != "10001" ||
+	if parsed.Server.Host != "0.0.0.0" || parsed.Server.Port != "10001" || parsed.Server.ServiceURL != server.ServiceURL ||
 		parsed.Server.ReadTimeout != "45s" || parsed.Server.WriteTimeout != "45s" || parsed.Server.IdleTimeout != "1m30s" {
 		t.Fatalf("saved server config mismatch: %+v", parsed.Server)
 	}

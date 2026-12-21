@@ -155,11 +155,46 @@ func TestSaveBasicValidation(t *testing.T) {
 			req:    SaveBasicSettingsRequest{App: AppSettings{Name: "later_ctl", Mode: "debug", DefaultRepo: "git@gitlab.example.com:group/project.git"}, Server: validServer},
 			wantIn: "默认仓库地址",
 		},
+		{
+			name:   "invalid service url",
+			req:    SaveBasicSettingsRequest{App: validApp, Server: ServerSettings{Host: "127.0.0.1", Port: "10000", ServiceURL: "http://"}},
+			wantIn: "服务地址格式",
+		},
 	}
 	for _, c := range cases {
 		err := svc.SaveBasic(&c.req)
 		if err == nil || !strings.Contains(err.Error(), c.wantIn) {
 			t.Errorf("%s: err = %v, want contains %q", c.name, err, c.wantIn)
+		}
+	}
+}
+
+func TestNormalizeServiceURL(t *testing.T) {
+	cases := []struct {
+		raw     string
+		port    string
+		want    string
+		wantErr bool
+	}{
+		{"", "10000", "", false},
+		{"192.0.2.10", "10000", "http://192.0.2.10:10000", false},
+		{"192.0.2.10:8080", "10000", "http://192.0.2.10:8080", false},
+		{"https://later.example.com/", "10000", "https://later.example.com", false},
+		{"http://later.example.com/", "10000", "http://later.example.com", false},
+		{"later.example.com/console/", "10000", "http://later.example.com:10000/console", false},
+		{"ftp://later.example.com", "10000", "", true},
+		{"http://", "10000", "", true},
+	}
+	for _, c := range cases {
+		got, err := normalizeServiceURL(c.raw, c.port)
+		if c.wantErr {
+			if err == nil {
+				t.Errorf("normalizeServiceURL(%q) expected error, got %q", c.raw, got)
+			}
+			continue
+		}
+		if err != nil || got != c.want {
+			t.Errorf("normalizeServiceURL(%q) = %q, err=%v, want %q", c.raw, got, err, c.want)
 		}
 	}
 }

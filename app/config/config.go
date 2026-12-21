@@ -36,6 +36,7 @@ type AppConfig struct {
 type ServerConfig struct {
 	Host         string        `mapstructure:"host"`
 	Port         string        `mapstructure:"port"`
+	ServiceURL   string        `mapstructure:"service_url"`
 	ReadTimeout  time.Duration `mapstructure:"read_timeout"`
 	WriteTimeout time.Duration `mapstructure:"write_timeout"`
 	IdleTimeout  time.Duration `mapstructure:"idle_timeout"`
@@ -258,6 +259,7 @@ func setDefaults() {
 	// 服务器默认配置
 	viper.SetDefault("server.host", "0.0.0.0")
 	viper.SetDefault("server.port", "10000")
+	viper.SetDefault("server.service_url", "")
 	viper.SetDefault("server.read_timeout", "30s")
 	viper.SetDefault("server.write_timeout", "30s")
 	viper.SetDefault("server.idle_timeout", "60s")
@@ -383,6 +385,7 @@ app:
 server:
   host: "0.0.0.0"
   port: "10000"
+  service_url: ""
   read_timeout: "30s"
   write_timeout: "30s"
   idle_timeout: "60s"
