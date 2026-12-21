@@ -4,7 +4,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-    <title>服务管理</title>
+    <title>{{if .appName}}{{.appName}} - {{end}}服务管理</title>
     <link href="//unpkg.com/layui@2.9.8/dist/css/layui.css" rel="stylesheet">
     <style>
         :root {
@@ -57,6 +57,10 @@
         }
         .page-header h2 a.home-link:hover {
             color: var(--primary-dark);
+        }
+        .page-header h2 a.home-link .app-sep {
+            color: #cbd5e1;
+            font-weight: 400;
         }
         .page-subtitle {
             margin: 5px 0 0;
@@ -820,7 +824,7 @@
     <div class="page-wrap">
         <div class="page-header">
             <div>
-                <h2><a class="home-link" href="/" title="点击返回首页（清除筛选并刷新）"><i class="layui-icon layui-icon-home"></i>服务管理</a></h2>
+                <h2><a class="home-link" href="/" title="点击返回首页（清除筛选并刷新）"><i class="layui-icon layui-icon-home"></i>{{if .appName}}<span class="app-name">{{.appName}}</span><span class="app-sep">·</span>{{end}}服务管理</a></h2>
                 <p class="page-subtitle">共管理 <b id="header_service_total">0</b> 个服务节点 · 支持进程控制、代码更新、Webhook 自动部署与消息通知</p>
             </div>
             <div class="page-actions">
