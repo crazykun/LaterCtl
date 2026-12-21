@@ -104,6 +104,16 @@ func EnsureRuntimeSchema(db *gorm.DB) error {
 		}
 	}
 
+	// 无命令项目（PHP-FPM）端口留空的历史记录补齐默认 80
+	if err := db.Model(&model.ServiceModel{}).
+		Where("port = ?", 0).
+		Where("TRIM(COALESCE(cmd_start, '')) = ''").
+		Where("TRIM(COALESCE(cmd_stop, '')) = ''").
+		Where("TRIM(COALESCE(cmd_restart, '')) = ''").
+		Update("port", 80).Error; err != nil {
+		log.Printf("补齐无命令服务默认端口 80 失败: %v", err)
+	}
+
 	// 确保 LaterCtl 共享 Go 启动脚本就位，并把旧版指向项目内 ./start.sh 的 Go 服务迁移到共享脚本
 	sharedScript, _, err := EnsureSharedGoStartScript()
 	if err != nil {
