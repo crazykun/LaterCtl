@@ -344,6 +344,7 @@ func (s *SettingsService) TestNotify(ctx context.Context, req *SaveNotifySetting
 		ServiceId:    0,
 		ServiceName:  "测试服务",
 		Port:         9507,
+		Dir:          "/data/wwwroot/zhwapp",
 		Branch:       "dev",
 		CommitSha:    "test1234567890",
 		CommitShort:  "test1234",

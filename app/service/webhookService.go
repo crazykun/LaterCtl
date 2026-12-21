@@ -362,6 +362,7 @@ func (w *WebhookService) notifyUpdate(ctx context.Context, result *model.Webhook
 		ServiceId:     result.ServiceId,
 		ServiceName:   result.ServiceName,
 		Port:          port,
+		Dir:           service.Dir,
 		Ref:           result.Ref,
 		Branch:        result.Branch,
 		CommitSha:     result.CommitSha,
