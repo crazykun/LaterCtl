@@ -177,7 +177,11 @@ go vet ./...
 go test ./...
 
 go build -o later_ctl main.go   # 当前平台
-./restart.sh                    # 构建 + 杀旧进程 + nohup 后台启动（-c dev.yml）
+./restart.sh                    # 构建 + 重启（已装 systemd 守护时走 systemctl restart；否则 nohup 后台启动，-c dev.yml）
+
+# 可选：systemd 守护（开机自启 + 崩溃拉起，模板见 deploy/laterctl.service）
+cp deploy/laterctl.service /etc/systemd/system/laterctl.service
+systemctl daemon-reload && systemctl enable --now laterctl
 ```
 
 部署流程：功能分支提交 → PR 合并到 `main` → 服务器上 `git fetch && git reset --hard origin/main && ./restart.sh`（`git pull` 遇网络抖动可重试）。**不要直接向服务器上传文件覆盖代码**。
