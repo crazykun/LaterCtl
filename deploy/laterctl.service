@@ -16,6 +16,9 @@ Wants=network-online.target
 [Service]
 Type=simple
 WorkingDirectory=/data/wwwroot/LaterCtl
+# systemd 默认不设置 HOME，git 会读不到 ~/.gitconfig / ~/.git-credentials（insteadOf 重写与凭据都失效）
+Environment=HOME=/root
+Environment=USER=root
 # 稍等网络就绪，避免开机瞬间连不上远端 MySQL
 ExecStartPre=/bin/sleep 3
 ExecStart=/data/wwwroot/LaterCtl/later_ctl -c dev.yml

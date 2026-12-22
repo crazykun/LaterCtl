@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"os/user"
 	"regexp"
 	"strconv"
 	"strings"
@@ -476,12 +477,22 @@ func RunGit(ctx context.Context, dir string, timeout time.Duration, args ...stri
 	gitArgs := append([]string{"-C", dir}, args...)
 	cmd := exec.CommandContext(cmdCtx, "git", gitArgs...)
 
-	env := make([]string, 0, len(os.Environ())+1)
+	env := make([]string, 0, len(os.Environ())+2)
+	hasHome := false
 	for _, item := range os.Environ() {
 		if strings.HasPrefix(item, "GIT_TERMINAL_PROMPT=") {
 			continue
 		}
+		if strings.HasPrefix(item, "HOME=") && strings.TrimPrefix(item, "HOME=") != "" {
+			hasHome = true
+		}
 		env = append(env, item)
+	}
+	// systemd 等无登录环境可能缺少 HOME，导致 git 读不到 ~/.gitconfig / ~/.git-credentials
+	if !hasHome {
+		if home := fallbackHomeDir(); home != "" {
+			env = append(env, "HOME="+home)
+		}
 	}
 	cmd.Env = append(env, "GIT_TERMINAL_PROMPT=0")
 
@@ -494,4 +505,15 @@ func RunGit(ctx context.Context, dir string, timeout time.Duration, args ...stri
 		return outStr, err
 	}
 	return outStr, nil
+}
+
+// fallbackHomeDir 在 HOME 缺失时推断用户主目录（优先当前用户 passwd 项）
+func fallbackHomeDir() string {
+	if u, err := user.Current(); err == nil && u != nil && u.HomeDir != "" {
+		return u.HomeDir
+	}
+	if home := os.Getenv("USERPROFILE"); home != "" {
+		return home
+	}
+	return ""
 }
