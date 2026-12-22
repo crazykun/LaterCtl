@@ -139,6 +139,15 @@ func (c *CommandService) StopService(ctx context.Context, serviceId int64) (stri
 
 	// 等待服务停止完成
 	if err := c.waitForServiceStop(port, 3*time.Second); err != nil {
+		// 停止命令可能"假成功"（如 EasySwoole 缺少 pid 文件时打印提示但退出码为 0），
+		// 端口仍被占用时按端口兜底强制终止一次
+		if killOutput, killErr := utils.Kill(port); killErr == nil {
+			if retryErr := c.waitForServiceStop(port, 3*time.Second); retryErr == nil {
+				output = fmt.Sprintf("%s\n停止后端口仍被占用，已按端口强制终止:\n%s", output, killOutput)
+				c.logService.LogOperation(ctx, serviceId, "stop", "success", output, "", time.Since(startTime))
+				return output, nil
+			}
+		}
 		finalErr = common.WrapError(common.ErrCodeCommandFailed, "服务停止超时", err)
 		c.logService.LogOperation(ctx, serviceId, "stop", "failed", output, finalErr.Error(), time.Since(startTime))
 		return output, finalErr
