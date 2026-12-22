@@ -612,7 +612,21 @@ func (c *CommandService) executeCommandWithTimeout(ctx context.Context, command,
 	}
 
 	// 设置环境变量限制
-	cmd.Env = append(os.Environ(),
+	// systemd 等无登录环境可能缺少 HOME，git 凭据/配置依赖 HOME，缺失时补当前用户主目录
+	cmdEnv := os.Environ()
+	hasHome := false
+	for _, item := range cmdEnv {
+		if strings.HasPrefix(item, "HOME=") && strings.TrimPrefix(item, "HOME=") != "" {
+			hasHome = true
+			break
+		}
+	}
+	if !hasHome {
+		if home, err := os.UserHomeDir(); err == nil && home != "" {
+			cmdEnv = append(cmdEnv, "HOME="+home)
+		}
+	}
+	cmd.Env = append(cmdEnv,
 		"PATH=/usr/local/bin:/usr/bin:/bin", // 限制PATH
 		"SHELL=/bin/bash",                   // 固定shell
 	)
