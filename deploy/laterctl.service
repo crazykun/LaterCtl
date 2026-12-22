@@ -1,0 +1,30 @@
+# LaterCtl systemd 守护示例（按实际部署路径修改 WorkingDirectory / ExecStart / StandardOutput）
+# 安装：
+#   cp deploy/laterctl.service /etc/systemd/system/laterctl.service
+#   systemctl daemon-reload
+#   systemctl enable --now laterctl
+# 说明：
+#   - 开机自启（enable）+ 进程崩溃自动拉起（Restart=always）
+#   - KillMode=process：重启/停止 LaterCtl 时只向主进程发信号，不误杀它管理的业务服务
+#   - 日志继续追加到 logs/output.log，与原先 nohup 行为一致
+
+[Unit]
+Description=LaterCtl Service Manager
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/data/wwwroot/LaterCtl
+# 稍等网络就绪，避免开机瞬间连不上远端 MySQL
+ExecStartPre=/bin/sleep 3
+ExecStart=/data/wwwroot/LaterCtl/later_ctl -c dev.yml
+Restart=always
+RestartSec=3
+KillMode=process
+LimitNOFILE=65535
+StandardOutput=append:/data/wwwroot/LaterCtl/logs/output.log
+StandardError=append:/data/wwwroot/LaterCtl/logs/output.log
+
+[Install]
+WantedBy=multi-user.target
