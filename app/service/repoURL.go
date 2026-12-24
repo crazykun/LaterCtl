@@ -129,8 +129,8 @@ func repoWebScheme(host, defaultRepo string) string {
 	return "https"
 }
 
-// gitBranchWebURL 根据仓库网页地址与分支名生成分支浏览页链接；
-// 来源为 GitHub 或地址含 github.com 时用 /tree/，其余（含未知来源，如测试按钮模拟的 GitLab 推送）默认按 GitLab 用 /-/tree/。
+// gitBranchWebURL 根据仓库网页地址与分支名生成分支提交历史页链接；
+// 来源为 GitHub 或地址含 github.com 时用 /commits/，其余（含未知来源，如测试按钮模拟的 GitLab 推送）默认按 GitLab 用 /-/commits/。
 // 分支名包含空格、方括号、圆括号时无法生成可靠的 markdown 链接，返回空串由调用方退回纯文本
 func gitBranchWebURL(base, source, branch string) string {
 	base = strings.TrimRight(strings.TrimSpace(base), "/")
@@ -142,7 +142,7 @@ func gitBranchWebURL(base, source, branch string) string {
 		return ""
 	}
 	if source == "github" || strings.Contains(strings.ToLower(base), "github.com") {
-		return base + "/tree/" + branch
+		return base + "/commits/" + branch
 	}
-	return base + "/-/tree/" + branch
+	return base + "/-/commits/" + branch
 }
