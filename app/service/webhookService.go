@@ -491,7 +491,7 @@ func parseGitSubjects(output string, limit int) []string {
 }
 
 // releaseNotes 生成发版说明：普通提交取提交说明，merge 提交提取合入分支及实际变更提交；
-// branchURL 非空时合入分支渲染为可点击的分支浏览链接
+// branchURL 非空时合入分支渲染为可点击的分支提交历史链接
 func (w *WebhookService) releaseNotes(ctx context.Context, dir, branchURL string) string {
 	output, err := w.runGit(ctx, dir, defaultBranchTimeout, "log", "-1", "--pretty=format:%s%x00%P")
 	if err != nil {
