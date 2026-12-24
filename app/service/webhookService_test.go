@@ -149,7 +149,7 @@ func TestPullProject(t *testing.T) {
 		t.Fatalf("file content = %q, want v2", string(data))
 	}
 
-	releaseNotes := svc.releaseNotes(ctx, work)
+	releaseNotes := svc.releaseNotes(ctx, work, "")
 	if releaseNotes != "update" {
 		t.Fatalf("releaseNotes = %q, want update", releaseNotes)
 	}
@@ -208,9 +208,15 @@ func TestReleaseNotesForMergeCommit(t *testing.T) {
 	runTestGit(t, dir, "merge", "--no-ff", branch, "-m", "Merge branch '"+branch+"' into main")
 
 	svc := &WebhookService{}
-	got := svc.releaseNotes(context.Background(), dir)
+	got := svc.releaseNotes(context.Background(), dir, "")
 	want := "接口参数防注入（" + branch + "）"
 	if got != want {
 		t.Fatalf("releaseNotes = %q, want %q", got, want)
+	}
+
+	linked := svc.releaseNotes(context.Background(), dir, "http://git.example.com/group/proj/-/tree/"+branch)
+	wantLinked := "接口参数防注入（[" + branch + "](http://git.example.com/group/proj/-/tree/" + branch + ")）"
+	if linked != wantLinked {
+		t.Fatalf("releaseNotes with branch url = %q, want %q", linked, wantLinked)
 	}
 }

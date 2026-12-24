@@ -40,6 +40,7 @@ type pushEvent struct {
 	After       string
 	ProjectPath string
 	ProjectUrl  string
+	Source      string // webhook 来源：github / gitlab，用于生成对应风格的分支链接
 }
 
 // WebhookService 处理项目 Webhook：校验、拉取代码并重启服务
@@ -175,6 +176,7 @@ func parseWebhookEvent(headers WebhookHeaders, body []byte, serviceToken string)
 			After:       after,
 			ProjectPath: payload.Repository.FullName,
 			ProjectUrl:  payload.Repository.HtmlUrl,
+			Source:      "github",
 		}, "", nil
 	}
 
@@ -190,6 +192,7 @@ func parseWebhookEvent(headers WebhookHeaders, body []byte, serviceToken string)
 		After:       payload.After,
 		ProjectPath: payload.Project.PathWithNamespace,
 		ProjectUrl:  payload.Project.WebUrl,
+		Source:      "gitlab",
 	}, "", nil
 }
 
@@ -300,7 +303,11 @@ func (w *WebhookService) processPushEventWithOptions(ctx context.Context, servic
 	pullOutput = strings.TrimSpace(pullOutput)
 	result.Output = pullOutput
 	result.Updated = true
-	result.ReleaseNotes = w.releaseNotes(ctx, service.Dir)
+	branchBase := strings.TrimSpace(result.ProjectUrl)
+	if branchBase == "" {
+		branchBase = RepoWebURL(service.Dir)
+	}
+	result.ReleaseNotes = w.releaseNotes(ctx, service.Dir, gitBranchWebURL(branchBase, event.Source, result.Branch))
 	result.CommitAuthor = w.lastCommitAuthor(ctx, service.Dir)
 
 	hasRestartCommand := strings.TrimSpace(service.CmdStart) != "" || strings.TrimSpace(service.CmdRestart) != ""
@@ -483,8 +490,9 @@ func parseGitSubjects(output string, limit int) []string {
 	return messages
 }
 
-// releaseNotes 生成发版说明：普通提交取提交说明，merge 提交提取合入分支及实际变更提交
-func (w *WebhookService) releaseNotes(ctx context.Context, dir string) string {
+// releaseNotes 生成发版说明：普通提交取提交说明，merge 提交提取合入分支及实际变更提交；
+// branchURL 非空时合入分支渲染为可点击的分支浏览链接
+func (w *WebhookService) releaseNotes(ctx context.Context, dir, branchURL string) string {
 	output, err := w.runGit(ctx, dir, defaultBranchTimeout, "log", "-1", "--pretty=format:%s%x00%P")
 	if err != nil {
 		return ""
@@ -522,6 +530,9 @@ func (w *WebhookService) releaseNotes(ctx context.Context, dir string) string {
 	}
 	change := strings.Join(messages, "；")
 	if branch != "" {
+		if branchURL != "" {
+			return fmt.Sprintf("%s（[%s](%s)）", change, branch, branchURL)
+		}
 		return fmt.Sprintf("%s（%s）", change, branch)
 	}
 	return change

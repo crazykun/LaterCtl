@@ -25,6 +25,27 @@ func TestRepoRemoteToWebURL(t *testing.T) {
 	}
 }
 
+func TestGitBranchWebURL(t *testing.T) {
+	cases := []struct{ base, source, branch, want string }{
+		{"http://git.example.com/group/project", "gitlab", "feature/daily_20261217_调价优化", "http://git.example.com/group/project/-/tree/feature/daily_20261217_调价优化"},
+		{"http://git.example.com/group/project", "github", "feature/x", "http://git.example.com/group/project/tree/feature/x"},
+		{"https://github.com/owner/repo", "github", "feature/x", "https://github.com/owner/repo/tree/feature/x"},
+		{"https://github.com/owner/repo", "", "feature/x", "https://github.com/owner/repo/tree/feature/x"},
+		{"http://git.example.com/group/project/", "", "dev", "http://git.example.com/group/project/-/tree/dev"},
+		{"", "gitlab", "dev", ""},
+		{"http://git.example.com/group/project", "gitlab", "", ""},
+		{"http://git.example.com/group/project", "", "has space", ""},
+		{"http://git.example.com/group/project", "", "brack[et]", ""},
+		{"http://git.example.com/group/project", "", "paren(s)", ""},
+		{"not-a-url", "gitlab", "dev", ""},
+	}
+	for _, c := range cases {
+		if got := gitBranchWebURL(c.base, c.source, c.branch); got != c.want {
+			t.Errorf("gitBranchWebURL(%q, %q, %q) = %q, want %q", c.base, c.source, c.branch, got, c.want)
+		}
+	}
+}
+
 func TestRepoWebURLReadsGitConfig(t *testing.T) {
 	dir := t.TempDir()
 	gitDir := filepath.Join(dir, ".git")
