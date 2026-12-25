@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -158,61 +159,135 @@ func getPortListFromSystem() (map[string]map[string]interface{}, error) {
 }
 
 func Kill(port string) (string, error) {
-	// 验证端口号
 	if err := validatePortString(port); err != nil {
 		return "", err
 	}
 
-	// 查询进程号
-	portList, err := GetPortList()
+	pids, err := listeningPortPIDs(port)
 	if err != nil {
-		return "", fmt.Errorf("获取端口列表失败: %v", err)
-	}
-
-	if _, ok := portList[port]; !ok {
-		return "", errors.New("端口未被占用")
-	}
-
-	pidStr, ok := portList[port]["pid"].(string)
-	if !ok || pidStr == "" || pidStr == "0" {
-		return "", errors.New("无法获取进程ID")
-	}
-
-	// 验证PID是否为数字
-	pid, err := strconv.Atoi(pidStr)
-	if err != nil || pid <= 0 {
-		return "", errors.New("无效的进程ID")
-	}
-
-	// 检查是否为系统关键进程
-	if pid == 1 || pid == os.Getpid() {
-		return "", errors.New("不能终止系统关键进程")
+		return "", err
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	// 先尝试优雅终止
-	cmd := exec.CommandContext(ctx, "kill", "-TERM", pidStr)
-	out, err := cmd.CombinedOutput()
+	// EasySwoole 等多进程服务会由多个 worker 共享监听 socket，必须全部终止
+	termOutput, _ := signalPIDs(pids, syscall.SIGTERM)
+	select {
+	case <-time.After(2 * time.Second):
+	case <-ctx.Done():
+		return termOutput, fmt.Errorf("等待进程退出超时: %v", ctx.Err())
+	}
+	if inUse, _ := IsPortInUse(port); !inUse {
+		clearPortListCache()
+		return termOutput, nil
+	}
+
+	// TERM 后仍占用端口时，重新获取存活 PID，避免再次向已退出的旧 PID 发信号
+	remainingPIDs, lookupErr := listeningPortPIDs(port)
+	if lookupErr != nil {
+		// 进程刚退出、监听 socket 尚在关闭时可能暂时查不到 PID，等待端口最终状态
+		if waitErr := WaitForPortFree(port, 3*time.Second); waitErr == nil {
+			clearPortListCache()
+			return termOutput, nil
+		}
+		return termOutput, fmt.Errorf("获取强制终止进程失败: %v", lookupErr)
+	}
+	killOutput, killErr := signalPIDs(remainingPIDs, syscall.SIGKILL)
+	output := strings.TrimSpace(termOutput + "\n" + killOutput)
+	if killErr != nil {
+		return output, fmt.Errorf("强制终止进程失败: %v", killErr)
+	}
+	if err := WaitForPortFree(port, 3*time.Second); err != nil {
+		return output, fmt.Errorf("终止进程后端口仍被占用: %v", err)
+	}
+	clearPortListCache()
+	return output, nil
+}
+
+var listeningPortPIDs = findListeningPortPIDs
+
+// findListeningPortPIDs 获取共享监听端口的全部进程；netstat 只显示一个 PID，优先使用 ss
+func findListeningPortPIDs(port string) ([]int, error) {
+	if err := validatePortString(port); err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "ss", "-H", "-ltnp", "sport = :"+port).CombinedOutput()
 	if err == nil {
-		// 等待进程优雅退出
-		time.Sleep(2 * time.Second)
-		if inUse, _ := IsPortInUse(port); !inUse {
-			return string(out), nil
+		pids := parseSSPortPIDs(string(out))
+		if len(pids) > 0 {
+			return validateKillPIDs(pids)
 		}
 	}
 
-	// 强制终止
-	cmd = exec.CommandContext(ctx, "kill", "-9", pidStr)
-	out, err = cmd.CombinedOutput()
-	if err != nil {
-		return string(out), fmt.Errorf("终止进程失败: %v", err)
-	}
-
-	// 清除缓存
+	// 没有 ss 或未返回进程信息时兼容原有 netstat 路径
 	clearPortListCache()
-	return string(out), nil
+	portList, listErr := GetPortList()
+	if listErr != nil {
+		if err != nil {
+			return nil, fmt.Errorf("获取端口进程失败: ss: %v; netstat: %v", err, listErr)
+		}
+		return nil, fmt.Errorf("获取端口列表失败: %v", listErr)
+	}
+	info, ok := portList[port]
+	if !ok {
+		return nil, errors.New("端口未被占用")
+	}
+	pidStr, _ := info["pid"].(string)
+	pid, parseErr := strconv.Atoi(pidStr)
+	if parseErr != nil || pid <= 0 {
+		return nil, errors.New("无法获取进程ID")
+	}
+	return validateKillPIDs([]int{pid})
+}
+
+var ssPIDPattern = regexp.MustCompile(`\bpid=(\d+)\b`)
+
+func parseSSPortPIDs(output string) []int {
+	seen := make(map[int]struct{})
+	pids := make([]int, 0, 4)
+	for _, match := range ssPIDPattern.FindAllStringSubmatch(output, -1) {
+		pid, err := strconv.Atoi(match[1])
+		if err != nil || pid <= 0 {
+			continue
+		}
+		if _, ok := seen[pid]; ok {
+			continue
+		}
+		seen[pid] = struct{}{}
+		pids = append(pids, pid)
+	}
+	return pids
+}
+
+func validateKillPIDs(pids []int) ([]int, error) {
+	if len(pids) == 0 {
+		return nil, errors.New("无法获取进程ID")
+	}
+	for _, pid := range pids {
+		if pid == 1 || pid == os.Getpid() {
+			return nil, errors.New("不能终止系统关键进程")
+		}
+	}
+	return pids, nil
+}
+
+func signalPIDs(pids []int, signal syscall.Signal) (string, error) {
+	var outputs []string
+	var errs []string
+	for _, pid := range pids {
+		if err := syscall.Kill(pid, signal); err != nil && !errors.Is(err, syscall.ESRCH) {
+			errs = append(errs, fmt.Sprintf("PID %d: %v", pid, err))
+			continue
+		}
+		outputs = append(outputs, fmt.Sprintf("已向 PID %d 发送 %s", pid, signal))
+	}
+	if len(errs) > 0 {
+		return strings.Join(outputs, "\n"), errors.New(strings.Join(errs, "；"))
+	}
+	return strings.Join(outputs, "\n"), nil
 }
 
 // WaitForPortFree 等待端口释放

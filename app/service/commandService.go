@@ -120,12 +120,13 @@ func (c *CommandService) StopService(ctx context.Context, serviceId int64) (stri
 		if err != nil {
 			// 停止命令失败，尝试强制终止
 			killOutput, killErr := utils.Kill(port)
+			output = fmt.Sprintf("停止命令失败(%v):\n%s\n强制终止输出:\n%s", err, output, killOutput)
 			if killErr != nil {
-				finalErr = common.WrapError(common.ErrCodeCommandFailed, "停止服务失败", err)
+				finalErr = common.WrapError(common.ErrCodeCommandFailed, "停止及强制终止服务失败", fmt.Errorf("停止命令: %v；强制终止: %v", err, killErr))
 				c.logService.LogOperation(ctx, serviceId, "stop", "failed", output, finalErr.Error(), time.Since(startTime))
 				return output, finalErr
 			}
-			output = fmt.Sprintf("停止命令失败，已强制终止:\n%s\n强制终止输出:\n%s", output, killOutput)
+			output += "\n已按端口强制终止"
 		}
 	} else {
 		// 没有停止命令，直接强制终止
@@ -141,14 +142,19 @@ func (c *CommandService) StopService(ctx context.Context, serviceId int64) (stri
 	if err := c.waitForServiceStop(port, 3*time.Second); err != nil {
 		// 停止命令可能"假成功"（如 EasySwoole 缺少 pid 文件时打印提示但退出码为 0），
 		// 端口仍被占用时按端口兜底强制终止一次
-		if killOutput, killErr := utils.Kill(port); killErr == nil {
+		killOutput, killErr := utils.Kill(port)
+		output = fmt.Sprintf("%s\n停止后端口仍被占用，强制终止输出:\n%s", output, killOutput)
+		if killErr == nil {
 			if retryErr := c.waitForServiceStop(port, 3*time.Second); retryErr == nil {
-				output = fmt.Sprintf("%s\n停止后端口仍被占用，已按端口强制终止:\n%s", output, killOutput)
 				c.logService.LogOperation(ctx, serviceId, "stop", "success", output, "", time.Since(startTime))
 				return output, nil
 			}
 		}
-		finalErr = common.WrapError(common.ErrCodeCommandFailed, "服务停止超时", err)
+		if killErr != nil {
+			finalErr = common.WrapError(common.ErrCodeCommandFailed, "服务停止超时且强制终止失败", fmt.Errorf("%v；%v", err, killErr))
+		} else {
+			finalErr = common.WrapError(common.ErrCodeCommandFailed, "服务停止超时", err)
+		}
 		c.logService.LogOperation(ctx, serviceId, "stop", "failed", output, finalErr.Error(), time.Since(startTime))
 		return output, finalErr
 	}
