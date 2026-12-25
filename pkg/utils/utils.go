@@ -43,34 +43,64 @@ func IntToString(i int) string {
 	return strconv.Itoa(i)
 }
 
-// IsPortInUse 检查指定端口是否正在使用 - 高性能版本
+// IsPortInUse 检查指定端口是否有进程监听。
+// 服务 accept 队列已满或暂时不响应时 TCP 连接会超时，不能据此判定端口已释放。
 func IsPortInUse(port string) (bool, error) {
-	// 验证端口号
 	if err := validatePortString(port); err != nil {
 		return false, err
 	}
 
-	// 优先检查本地回环地址，最常用
+	// 正常服务优先走快速连接，连接失败时再用系统监听表复核
 	conn, err := tcpDialer.Dial("tcp", "127.0.0.1:"+port)
 	if err == nil {
 		conn.Close()
 		return true, nil
 	}
+	return isPortListening(port)
+}
 
-	// 如果本地回环失败，再检查其他地址
-	addresses := []string{
-		"0.0.0.0:" + port,
-		"[::]:" + port,
+var systemPortListening = isPortListeningFromSystem
+
+func isPortListening(port string) (bool, error) {
+	listening, err := systemPortListening(port)
+	if err == nil {
+		return listening, nil
 	}
 
-	for _, addr := range addresses {
-		conn, err := tcpDialer.Dial("tcp", addr)
-		if err == nil {
+	// 系统监听表不可用时保留原有连接探测兜底
+	for _, addr := range []string{"0.0.0.0:" + port, "[::]:" + port} {
+		conn, dialErr := tcpDialer.Dial("tcp", addr)
+		if dialErr == nil {
 			conn.Close()
 			return true, nil
 		}
 	}
+	return false, err
+}
 
+func isPortListeningFromSystem(port string) (bool, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "ss", "-H", "-ltn", "sport = :"+port).Output()
+	if err == nil {
+		return strings.TrimSpace(string(out)) != "", nil
+	}
+
+	// 没有 ss 时兼容 netstat，只检查 LISTEN，不使用可能过期的 PID 缓存
+	out, netstatErr := exec.CommandContext(ctx, "netstat", "-nptl").Output()
+	if netstatErr != nil {
+		return false, fmt.Errorf("检查监听端口失败: ss: %v; netstat: %v", err, netstatErr)
+	}
+	for _, line := range strings.Split(string(out), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 6 || fields[5] != "LISTEN" {
+			continue
+		}
+		address := fields[3]
+		if idx := strings.LastIndex(address, ":"); idx >= 0 && address[idx+1:] == port {
+			return true, nil
+		}
+	}
 	return false, nil
 }
 
