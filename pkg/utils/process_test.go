@@ -1,6 +1,7 @@
 package utils
 
 import (
+	"context"
 	"errors"
 	"net"
 	"os"
@@ -60,7 +61,7 @@ func TestFindListeningPortPIDsClearsStaleCache(t *testing.T) {
 	portListCacheTime = time.Now()
 	portListMutex.Unlock()
 
-	pids, err := findListeningPortPIDs(port)
+	pids, err := findListeningPortPIDs(context.Background(), port)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,8 +72,8 @@ func TestFindListeningPortPIDsClearsStaleCache(t *testing.T) {
 	portListMutex.RLock()
 	cached := portListCache[port]["pid"]
 	portListMutex.RUnlock()
-	if cached == "99999999" {
-		t.Fatal("stale cached PID was returned instead of refreshing port information")
+	if cached != "99999999" {
+		t.Fatal("ss lookup unexpectedly populated the netstat cache")
 	}
 }
 
@@ -121,7 +122,7 @@ func TestKillStopsAllPortWorkers(t *testing.T) {
 
 	originalLookup := listeningPortPIDs
 	lookups := 0
-	listeningPortPIDs = func(string) ([]int, error) {
+	listeningPortPIDs = func(context.Context, string) ([]int, error) {
 		lookups++
 		if lookups == 1 {
 			return validateKillPIDs(pids)
