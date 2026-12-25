@@ -159,17 +159,20 @@ func getPortListFromSystem() (map[string]map[string]interface{}, error) {
 }
 
 func Kill(port string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	return killWithContext(ctx, port)
+}
+
+func killWithContext(ctx context.Context, port string) (string, error) {
 	if err := validatePortString(port); err != nil {
 		return "", err
 	}
 
-	pids, err := listeningPortPIDs(port)
+	pids, err := listeningPortPIDs(ctx, port)
 	if err != nil {
 		return "", err
 	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
 
 	// EasySwoole 等多进程服务会由多个 worker 共享监听 socket，必须全部终止
 	termOutput, _ := signalPIDs(pids, syscall.SIGTERM)
@@ -184,10 +187,10 @@ func Kill(port string) (string, error) {
 	}
 
 	// TERM 后仍占用端口时，重新获取存活 PID，避免再次向已退出的旧 PID 发信号
-	remainingPIDs, lookupErr := listeningPortPIDs(port)
+	remainingPIDs, lookupErr := listeningPortPIDs(ctx, port)
 	if lookupErr != nil {
 		// 进程刚退出、监听 socket 尚在关闭时可能暂时查不到 PID，等待端口最终状态
-		if waitErr := WaitForPortFree(port, 3*time.Second); waitErr == nil {
+		if waitErr := waitForPortFreeContext(ctx, port, 3*time.Second); waitErr == nil {
 			clearPortListCache()
 			return termOutput, nil
 		}
@@ -198,7 +201,7 @@ func Kill(port string) (string, error) {
 	if killErr != nil {
 		return output, fmt.Errorf("强制终止进程失败: %v", killErr)
 	}
-	if err := WaitForPortFree(port, 3*time.Second); err != nil {
+	if err := waitForPortFreeContext(ctx, port, 3*time.Second); err != nil {
 		return output, fmt.Errorf("终止进程后端口仍被占用: %v", err)
 	}
 	clearPortListCache()
@@ -208,11 +211,11 @@ func Kill(port string) (string, error) {
 var listeningPortPIDs = findListeningPortPIDs
 
 // findListeningPortPIDs 获取共享监听端口的全部进程；netstat 只显示一个 PID，优先使用 ss
-func findListeningPortPIDs(port string) ([]int, error) {
+func findListeningPortPIDs(ctx context.Context, port string) ([]int, error) {
 	if err := validatePortString(port); err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, "ss", "-H", "-ltnp", "sport = :"+port).CombinedOutput()
 	if err == nil {
@@ -292,15 +295,27 @@ func signalPIDs(pids []int, signal syscall.Signal) (string, error) {
 
 // WaitForPortFree 等待端口释放
 func WaitForPortFree(port string, timeout time.Duration) error {
-	start := time.Now()
-	for time.Since(start) < timeout {
+	return waitForPortFreeContext(context.Background(), port, timeout)
+}
+
+func waitForPortFreeContext(ctx context.Context, port string, timeout time.Duration) error {
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	ticker := time.NewTicker(100 * time.Millisecond)
+	defer ticker.Stop()
+	for {
 		inUse, _ := IsPortInUse(port)
 		if !inUse {
 			return nil
 		}
-		time.Sleep(100 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("等待端口释放被取消: %v", ctx.Err())
+		case <-timer.C:
+			return errors.New("等待端口释放超时")
+		case <-ticker.C:
+		}
 	}
-	return errors.New("等待端口释放超时")
 }
 
 // ValidatePort 验证端口号是否有效
