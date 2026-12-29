@@ -44,6 +44,19 @@ func UpdateNotifyConfig(cfg NotifyConfig) error {
 		setScalarChild(notifyNode, "console_url", cfg.ConsoleURL, "!!str")
 		setScalarChild(notifyNode, "timeout", cfg.Timeout.String(), "!!str")
 		setScalarChild(notifyNode, "batch_delay", cfg.BatchDelay.String(), "!!str")
+		feishuTemplateStyle := yaml.Style(0)
+		if strings.Contains(cfg.FeishuTemplate, "\n") {
+			feishuTemplateStyle = yaml.LiteralStyle
+		}
+		setScalarChildWithStyle(notifyNode, "feishu_template", cfg.FeishuTemplate, "!!str", feishuTemplateStyle)
+		fieldsNode := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+		setOptionalBoolChild(fieldsNode, "repository", cfg.FeishuFields.Repository)
+		setOptionalBoolChild(fieldsNode, "branch", cfg.FeishuFields.Branch)
+		setOptionalBoolChild(fieldsNode, "port", cfg.FeishuFields.Port)
+		setOptionalBoolChild(fieldsNode, "directory", cfg.FeishuFields.Directory)
+		setOptionalBoolChild(fieldsNode, "operator", cfg.FeishuFields.Operator)
+		setOptionalBoolChild(fieldsNode, "time", cfg.FeishuFields.Time)
+		setNodeChild(notifyNode, "feishu_fields", fieldsNode)
 		return nil
 	})
 	if err != nil {
@@ -201,6 +214,13 @@ func setNodeChild(parent *yaml.Node, key string, value *yaml.Node) {
 }
 
 // setScalarChild 设置mapping节点下指定key的标量值
+func setOptionalBoolChild(parent *yaml.Node, key string, value *bool) {
+	if value == nil {
+		return
+	}
+	setScalarChild(parent, key, strconv.FormatBool(*value), "!!bool")
+}
+
 func setScalarChild(parent *yaml.Node, key, value, tag string) {
 	style := yaml.Style(0)
 	if tag == "!!str" && strings.Contains(value, "\n") {
