@@ -200,12 +200,28 @@ func TestNotifyServiceSendChannels(t *testing.T) {
 		if !strings.Contains(titleObj["content"].(string), "demo-service 更新成功") {
 			t.Errorf("feishu title = %v", titleObj["content"])
 		}
-		elements, _ := card["elements"].([]interface{})
-		first, _ := elements[0].(map[string]interface{})
-		textObj, _ := first["text"].(map[string]interface{})
-		text, _ := textObj["content"].(string)
-		if !strings.Contains(text, "demo-service") || !strings.Contains(text, "变更内容") {
-			t.Errorf("feishu message missing content: %q", text)
+		if card["schema"] != "2.0" {
+			t.Errorf("feishu single service schema = %v", card["schema"])
+		}
+		cardBody, _ := card["body"].(map[string]interface{})
+		elements, _ := cardBody["elements"].([]interface{})
+		var table map[string]interface{}
+		for _, raw := range elements {
+			element, _ := raw.(map[string]interface{})
+			if element["tag"] == "table" {
+				table = element
+			}
+		}
+		if table == nil {
+			t.Fatal("feishu single service card has no service table")
+		}
+		rows, _ := table["rows"].([]interface{})
+		if len(rows) != 1 {
+			t.Fatalf("feishu single service rows = %d, want 1", len(rows))
+		}
+		rawPayload, _ := json.Marshal(body)
+		if !strings.Contains(string(rawPayload), "demo-service") || !strings.Contains(string(rawPayload), "修复bug") {
+			t.Errorf("feishu message missing content: %s", rawPayload)
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"code":0,"msg":"success"}`))

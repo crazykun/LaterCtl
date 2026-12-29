@@ -11,6 +11,37 @@ import (
 	"time"
 )
 
+func TestBuildFeishuCardForSingleService(t *testing.T) {
+	data := prepareNotifyData(testBatchNotifyData(7, "www_91", "abc123"))
+	payload, err := buildFeishuCard(data, "【测试环境】 www_91 更新成功", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`"schema":"2.0"`,
+		`"tag":"table"`,
+		`"service":"**www_91**"`,
+		`"port":80`,
+		`"directory":"` + "`/data/wwwroot/www_91`" + `"`,
+		`"default_url":"https://ops.example.com/?service_id=www_91"`,
+	} {
+		if !strings.Contains(string(payload), want) {
+			t.Errorf("single service card missing %q: %s", want, payload)
+		}
+	}
+	data.Status = "failed"
+	data.Error = "启动失败"
+	failedPayload, err := buildFeishuCard(data, "www_91 更新失败", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"template":"red"`, "失败摘要", "启动失败"} {
+		if !strings.Contains(string(failedPayload), want) {
+			t.Errorf("single service failure card missing %q: %s", want, failedPayload)
+		}
+	}
+}
+
 func TestBuildFeishuBatchCard(t *testing.T) {
 	items := []NotifyData{
 		testBatchNotifyData(1, "www", "abc123"),
@@ -22,7 +53,7 @@ func TestBuildFeishuBatchCard(t *testing.T) {
 	data.Time = "2026-12-29 11:10:57"
 	mention := &NotifyUserMention{Author: "tester", FeishuID: "ou_test"}
 
-	payload, err := buildFeishuBatchCard(data, "www / www_91 更新失败", mention)
+	payload, err := buildFeishuCard(data, "www / www_91 更新失败", mention)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +136,7 @@ func TestFeishuBatchCardFallsBackWhenRejected(t *testing.T) {
 		testBatchNotifyData(2, "www_91", "abc123"),
 	}
 	data := prepareNotifyData(NotifyData{Services: items})
-	err := NewNotifyService().sendFeishuBatchCard(
+	err := NewNotifyService().sendFeishuCard(
 		context.Background(),
 		server.URL+"/open-apis/bot/v2/hook/test",
 		data,

@@ -49,14 +49,23 @@ func TestBuildNotifyConfig(t *testing.T) {
 		t.Fatalf("default batch delay = %v, explicit = %v", cfg.BatchDelay, cfg.BatchDelayExplicit)
 	}
 
-	zero := 0
+	zero := 0.0
 	zeroCfg, err := buildNotifyConfig(&SaveNotifySettingsRequest{BatchDelaySeconds: &zero})
 	if err != nil || zeroCfg.BatchDelay != 0 || !zeroCfg.BatchDelayExplicit {
 		t.Fatalf("zero batch delay = %+v, err = %v", zeroCfg, err)
 	}
-	for _, value := range []int{-1, 61} {
+	decimal := 1.5
+	decimalCfg, err := buildNotifyConfig(&SaveNotifySettingsRequest{BatchDelaySeconds: &decimal})
+	if err != nil || decimalCfg.BatchDelay != 1500*time.Millisecond {
+		t.Fatalf("decimal batch delay = %v, err = %v", decimalCfg.BatchDelay, err)
+	}
+	tooPrecise := 1.0001
+	if _, err := buildNotifyConfig(&SaveNotifySettingsRequest{BatchDelaySeconds: &tooPrecise}); err == nil {
+		t.Fatal("expected sub-millisecond batch delay validation error")
+	}
+	for _, value := range []float64{-1, 61} {
 		if _, err := buildNotifyConfig(&SaveNotifySettingsRequest{BatchDelaySeconds: &value}); err == nil {
-			t.Fatalf("expected batch delay validation error for %d", value)
+			t.Fatalf("expected batch delay validation error for %v", value)
 		}
 	}
 
