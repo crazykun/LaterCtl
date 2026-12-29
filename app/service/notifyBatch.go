@@ -10,7 +10,10 @@ import (
 	"time"
 )
 
-const defaultNotifyBatchQuietPeriod = 3 * time.Second
+const (
+	defaultNotifyBatchDelay = config.DefaultNotifyBatchDelay
+	maxNotifyBatchDelay     = 60 * time.Second
+)
 
 type notifyBatchKey struct {
 	CommitSHA   string
@@ -33,7 +36,7 @@ type notifyBatchGroup struct {
 // 定时器只负责通知，不占用 Webhook 请求上下文和服务更新锁。
 type notifyBatcher struct {
 	notifyService *NotifyService
-	quietPeriod   time.Duration
+	batchDelay    *time.Duration // 非 nil 时用于测试，正常运行读取后台通知配置
 
 	mu     sync.Mutex
 	groups map[notifyBatchKey]*notifyBatchGroup
@@ -42,9 +45,24 @@ type notifyBatcher struct {
 func newNotifyBatcher(notifyService *NotifyService) *notifyBatcher {
 	return &notifyBatcher{
 		notifyService: notifyService,
-		quietPeriod:   defaultNotifyBatchQuietPeriod,
 		groups:        make(map[notifyBatchKey]*notifyBatchGroup),
 	}
+}
+
+func (b *notifyBatcher) delay(configured time.Duration) time.Duration {
+	if b.batchDelay != nil {
+		return *b.batchDelay
+	}
+	if configured < 0 {
+		return 0
+	}
+	if configured > maxNotifyBatchDelay {
+		return maxNotifyBatchDelay
+	}
+	if configured == 0 && !config.GlobalConfig.Notify.BatchDelayExplicit {
+		return defaultNotifyBatchDelay
+	}
+	return configured
 }
 
 func (b *notifyBatcher) Add(data NotifyData, serviceURLs string) {
@@ -100,7 +118,7 @@ func (b *notifyBatcher) Add(data NotifyData, serviceURLs string) {
 
 	group.generation++
 	generation := group.generation
-	time.AfterFunc(b.quietPeriod, func() {
+	time.AfterFunc(b.delay(cfg.BatchDelay), func() {
 		b.flush(key, group, generation)
 	})
 	b.mu.Unlock()
