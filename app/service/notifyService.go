@@ -524,7 +524,7 @@ func prepareBatchNotifyData(data NotifyData) NotifyData {
 	data.ServiceCount = len(data.Services)
 	data.SuccessCount = succeeded
 	data.FailedCount = failed
-	data.ServiceName = batchNotifyServiceNames(data.Services)
+	data.ServiceName = batchNotifyTitleNames(data)
 	data.Ref = commonBatchValue(data.Services, func(item NotifyData) string { return item.Ref })
 	data.Branch = commonBatchValue(data.Services, func(item NotifyData) string { return item.Branch })
 	data.CommitSha = commonBatchValue(data.Services, func(item NotifyData) string { return item.CommitSha })
@@ -575,6 +575,9 @@ func renderNotifyTitle(tmpl string, data NotifyData) string {
 		return notifyTitle(data)
 	}
 	title := strings.TrimSpace(buf.String())
+	if len(data.Services) > maxBatchTitleServices {
+		title = strings.ReplaceAll(title, "等 更新", "等更新")
+	}
 	if title == "" {
 		return notifyTitle(data)
 	}
@@ -597,23 +600,23 @@ func batchNotifyServiceNames(items []NotifyData) string {
 	return strings.Join(names, " / ")
 }
 
-func batchNotifyTitle(data NotifyData) string {
-	count := len(data.Services)
-	if count == 0 {
-		count = data.ServiceCount
-	}
+func batchNotifyTitleNames(data NotifyData) string {
 	names := batchNotifyServiceNames(data.Services)
-	if count > maxBatchTitleServices {
-		names += fmt.Sprintf(" 等 %d 个项目", count)
+	if len(data.Services) > maxBatchTitleServices {
+		names += " 等"
 	}
+	return names
+}
+
+func batchNotifyTitle(data NotifyData) string {
 	separator := " "
-	if count > maxBatchTitleServices {
+	if len(data.Services) > maxBatchTitleServices {
 		separator = ""
 	}
 	if data.FailedCount > 0 {
-		return fmt.Sprintf("%s%s更新失败（%d 个失败）", names, separator, data.FailedCount)
+		return fmt.Sprintf("%s%s更新失败（%d 个失败）", data.ServiceName, separator, data.FailedCount)
 	}
-	return names + separator + "更新成功"
+	return data.ServiceName + separator + "更新成功"
 }
 
 // renderBatchNotifyMessage 同一次推送只展示一份公共信息，各项目使用独立引用块
