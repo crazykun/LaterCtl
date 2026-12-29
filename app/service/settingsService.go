@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"later_ctl/app/common"
 	"later_ctl/app/config"
+	"math"
 	"net"
 	"net/url"
 	"strconv"
@@ -25,7 +26,7 @@ type NotifySettingsView struct {
 	ConsoleURL        string   `json:"console_url"`
 	UserMap           string   `json:"user_map"`
 	TimeoutSeconds    int      `json:"timeout_seconds"`
-	BatchDelaySeconds *int     `json:"batch_delay_seconds"`
+	BatchDelaySeconds *float64 `json:"batch_delay_seconds"`
 }
 
 // SettingsView 系统配置视图
@@ -91,7 +92,7 @@ type SaveNotifySettingsRequest struct {
 	ConsoleURL        string   `json:"console_url"`
 	UserMap           string   `json:"user_map"`
 	TimeoutSeconds    int      `json:"timeout_seconds"`
-	BatchDelaySeconds *int     `json:"batch_delay_seconds"`
+	BatchDelaySeconds *float64 `json:"batch_delay_seconds"`
 }
 
 // SaveTemplatesRequest 保存启动脚本模板请求
@@ -122,9 +123,9 @@ func (s *SettingsService) Get() *SettingsView {
 	if notifyTimeout <= 0 {
 		notifyTimeout = 5
 	}
-	notifyBatchDelay := int(cfg.Notify.BatchDelay / time.Second)
+	notifyBatchDelay := cfg.Notify.BatchDelay.Seconds()
 	if cfg.Notify.BatchDelay == 0 && !cfg.Notify.BatchDelayExplicit {
-		notifyBatchDelay = int(defaultNotifyBatchDelay / time.Second)
+		notifyBatchDelay = defaultNotifyBatchDelay.Seconds()
 	}
 	notifyTitleTemplate := strings.TrimSpace(cfg.Notify.TitleTemplate)
 	if notifyTitleTemplate == "" {
@@ -492,12 +493,15 @@ func buildNotifyConfig(req *SaveNotifySettingsRequest) (config.NotifyConfig, err
 		}
 	}
 
-	batchDelaySeconds := int(defaultNotifyBatchDelay / time.Second)
+	batchDelaySeconds := defaultNotifyBatchDelay.Seconds()
 	if req.BatchDelaySeconds != nil {
 		batchDelaySeconds = *req.BatchDelaySeconds
 	}
-	if batchDelaySeconds < 0 || batchDelaySeconds > int(maxNotifyBatchDelay/time.Second) {
+	if math.IsNaN(batchDelaySeconds) || math.IsInf(batchDelaySeconds, 0) || batchDelaySeconds < 0 || batchDelaySeconds > maxNotifyBatchDelay.Seconds() {
 		return config.NotifyConfig{}, common.NewBusinessError(common.ErrCodeInvalidParam, "通知聚合等待时间必须在0-60秒之间")
+	}
+	if math.Abs(batchDelaySeconds*1000-math.Round(batchDelaySeconds*1000)) > 1e-9 {
+		return config.NotifyConfig{}, common.NewBusinessError(common.ErrCodeInvalidParam, "通知聚合等待时间最多支持3位小数（毫秒）")
 	}
 
 	return config.NotifyConfig{
@@ -509,7 +513,7 @@ func buildNotifyConfig(req *SaveNotifySettingsRequest) (config.NotifyConfig, err
 		ConsoleURL:         consoleURL,
 		UserMap:            userMap,
 		Timeout:            time.Duration(timeoutSeconds) * time.Second,
-		BatchDelay:         time.Duration(batchDelaySeconds) * time.Second,
+		BatchDelay:         time.Duration(math.Round(batchDelaySeconds*1000)) * time.Millisecond,
 		BatchDelayExplicit: true,
 	}, nil
 }
