@@ -236,7 +236,7 @@ func (n *NotifyService) Send(ctx context.Context, data NotifyData, cfg *config.N
 		wg.Add(1)
 		go func(target string) {
 			defer wg.Done()
-			if sendErr := n.sendOne(ctx, target, data, title, body, failed, timeout, mention); sendErr != nil {
+			if sendErr := n.sendOne(ctx, target, data, title, body, failed, timeout, mention, cfg); sendErr != nil {
 				wrapped := fmt.Errorf("通知地址 %s 发送失败: %w", maskNotifyURL(target), sendErr)
 				log.Printf("%v", wrapped)
 				mu.Lock()
@@ -251,7 +251,7 @@ func (n *NotifyService) Send(ctx context.Context, data NotifyData, cfg *config.N
 }
 
 // sendOne 向单个机器人地址发送消息
-func (n *NotifyService) sendOne(ctx context.Context, rawURL string, data NotifyData, title, body string, failed bool, timeout time.Duration, mention *NotifyUserMention) error {
+func (n *NotifyService) sendOne(ctx context.Context, rawURL string, data NotifyData, title, body string, failed bool, timeout time.Duration, mention *NotifyUserMention, cfg *config.NotifyConfig) error {
 	channel, err := detectNotifyChannel(rawURL)
 	if err != nil {
 		return err
@@ -259,7 +259,7 @@ func (n *NotifyService) sendOne(ctx context.Context, rawURL string, data NotifyD
 
 	body = applyNotifyMention(body, mention, channel)
 	if channel == NotifyChannelFeishu {
-		return n.sendFeishuCard(ctx, rawURL, data, title, body, timeout, mention)
+		return n.sendFeishuCard(ctx, rawURL, data, title, body, timeout, mention, cfg)
 	}
 	payload, err := buildNotifyPayload(channel, title, truncateNotifyText(body, channel), failed)
 	if err != nil {
@@ -435,12 +435,15 @@ func renderNotifyMessage(tmpl string, data NotifyData) (string, error) {
 	if tmpl == "" {
 		tmpl = defaultNotifyTemplate
 	}
+	return executeNotifyTemplate(tmpl, data)
+}
 
+// executeNotifyTemplate 执行用户附加模板，不套用单项目或聚合默认正文
+func executeNotifyTemplate(tmpl string, data NotifyData) (string, error) {
 	t, err := template.New("notify").Parse(tmpl)
 	if err != nil {
 		return "", fmt.Errorf("解析消息模板失败: %w", err)
 	}
-
 	var buf bytes.Buffer
 	if err := t.Execute(&buf, data); err != nil {
 		return "", fmt.Errorf("渲染消息模板失败: %w", err)

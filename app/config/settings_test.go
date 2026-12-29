@@ -35,6 +35,7 @@ func TestNotifyBatchDelayJSONCompatibility(t *testing.T) {
 }
 
 func TestUpdateNotifyConfig(t *testing.T) {
+	hidePort := false
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.yml")
 	content := `# 顶部注释
@@ -61,13 +62,15 @@ notify:
 	}()
 
 	cfg := NotifyConfig{
-		Enabled:       true,
-		URLs:          []string{"https://open.feishu.cn/open-apis/bot/v2/hook/abc", "https://oapi.dingtalk.com/robot/send?access_token=xyz"},
-		TitleTemplate: "{{.ServiceName}} 发布{{.StatusText}}",
-		Template:      "服务: {{.ServiceName}}\n状态: {{.StatusText}}",
-		CIURLTemplate: "https://github.com/{{.ProjectPath}}/actions",
-		Timeout:       8 * time.Second,
-		BatchDelay:    time.Second,
+		Enabled:        true,
+		URLs:           []string{"https://open.feishu.cn/open-apis/bot/v2/hook/abc", "https://oapi.dingtalk.com/robot/send?access_token=xyz"},
+		TitleTemplate:  "{{.ServiceName}} 发布{{.StatusText}}",
+		Template:       "服务: {{.ServiceName}}\n状态: {{.StatusText}}",
+		FeishuTemplate: "📌 {{.ServiceName}}\n{{.ReleaseNotes}}",
+		FeishuFields:   FeishuFields{Port: &hidePort},
+		CIURLTemplate:  "https://github.com/{{.ProjectPath}}/actions",
+		Timeout:        8 * time.Second,
+		BatchDelay:     time.Second,
 	}
 	if err := UpdateNotifyConfig(cfg); err != nil {
 		t.Fatalf("UpdateNotifyConfig failed: %v", err)
@@ -83,13 +86,17 @@ notify:
 
 	var parsed struct {
 		Notify struct {
-			Enabled       bool     `yaml:"enabled"`
-			URLs          []string `yaml:"urls"`
-			TitleTemplate string   `yaml:"title_template"`
-			Template      string   `yaml:"template"`
-			CIURLTemplate string   `yaml:"ci_url_template"`
-			Timeout       string   `yaml:"timeout"`
-			BatchDelay    string   `yaml:"batch_delay"`
+			Enabled        bool     `yaml:"enabled"`
+			URLs           []string `yaml:"urls"`
+			TitleTemplate  string   `yaml:"title_template"`
+			Template       string   `yaml:"template"`
+			CIURLTemplate  string   `yaml:"ci_url_template"`
+			Timeout        string   `yaml:"timeout"`
+			BatchDelay     string   `yaml:"batch_delay"`
+			FeishuTemplate string   `yaml:"feishu_template"`
+			FeishuFields   struct {
+				Port *bool `yaml:"port"`
+			} `yaml:"feishu_fields"`
 		} `yaml:"notify"`
 	}
 	if err := yaml.Unmarshal(data, &parsed); err != nil {
@@ -99,7 +106,9 @@ notify:
 		parsed.Notify.URLs[0] != cfg.URLs[0] || parsed.Notify.URLs[1] != cfg.URLs[1] ||
 		parsed.Notify.TitleTemplate != cfg.TitleTemplate ||
 		parsed.Notify.Template != cfg.Template || parsed.Notify.CIURLTemplate != cfg.CIURLTemplate ||
-		parsed.Notify.Timeout != "8s" || parsed.Notify.BatchDelay != "1s" {
+		parsed.Notify.Timeout != "8s" || parsed.Notify.BatchDelay != "1s" ||
+		parsed.Notify.FeishuTemplate != cfg.FeishuTemplate ||
+		parsed.Notify.FeishuFields.Port == nil || *parsed.Notify.FeishuFields.Port {
 		t.Fatalf("saved notify config mismatch: %+v", parsed.Notify)
 	}
 	if GlobalConfig.Notify.Timeout != 8*time.Second || !GlobalConfig.Notify.Enabled {

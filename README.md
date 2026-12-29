@@ -113,11 +113,15 @@ Webhook 部署后异步发送，按 URL 自动识别渠道：**飞书 / Lark**�
 <details>
 <summary>📋 模板可用变量（点击展开）</summary>
 
-标题模板 / 消息模板支持 Go `text/template`，可在 `/settings` 自定义：
+标题模板、通用模板、飞书附加内容模板均支持 Go `text/template`，可在 `/settings` 自定义：
+
+- **通用模板**：用于钉钉、企业微信及飞书结构化卡片发送失败时的降级通知，保留原 `notify.template` 配置。
+- **飞书附加内容模板**：`notify.feishu_template`，插入固定结构化卡片的变更内容之后，支持 Markdown；留空不显示，不需要编写卡片 JSON。
+- **飞书显示字段**：`notify.feishu_fields` 可配置仓库、分支、端口、部署目录、操作人、时间，默认全部显示；项目名称、发布状态、失败摘要和控制台入口始终保留。
 
 `ServiceName`、`Port`、`Dir`、`ProjectUrl`、`ConsoleUrl`、`ProjectPath`、`ReleaseNotes`、`CommitAuthor`、`CommitSha`、`CommitShort`、`ServiceId`、`Ref`、`Branch`、`TaskId`、`TaskUrl`、`Action`、`ActionText`、`Status`、`StatusText`、`Updated`、`Error`、`Output`、`CommandOutput`、`Time`
 
-聚合通知额外提供 `ServiceCount`、`SuccessCount`、`FailedCount` 和 `Services`（项目列表，每项均支持上述项目字段），可用 `{{range .Services}}...{{end}}` 自定义逐项排版。飞书单项目与聚合通知统一使用 JSON 2.0 结构化卡片：双列仓库/分支信息、紧凑服务表格（名称/端口/状态/部署目录）、单个控制台按钮与灰字页脚，失败时展示错误摘要；接口不支持新组件时自动回退到兼容卡片。其他渠道保留引用块格式。标题最多展示前三个项目名，操作人和时间置底；自定义标题模板仍应用于聚合通知，单项目通知继续使用原有标题与正文模板。
+聚合通知额外提供 `ServiceCount`、`SuccessCount`、`FailedCount` 和 `Services`（项目列表，每项均支持上述项目字段），可用 `{{range .Services}}...{{end}}` 自定义逐项排版。飞书单项目与聚合通知统一使用 JSON 2.0 结构化卡片：双列仓库/分支信息、紧凑服务表格（名称/端口/状态/部署目录）、单个控制台按钮与灰字页脚，失败时展示错误摘要；接口不支持新组件时自动回退到兼容卡片。其他渠道保留引用块格式。标题最多展示前三个项目名，操作人和时间置底；自定义标题模板仍应用于聚合通知，单项目与聚合飞书通知共用结构化卡片及飞书附加内容模板；其他渠道使用通用模板。
 
 </details>
 

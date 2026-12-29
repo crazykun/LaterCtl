@@ -479,7 +479,7 @@
                 <label class="field-label">机器人地址（每行一个）</label>
                 <textarea id="notify_urls" class="layui-textarea" rows="5"
                     placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/xxx&#10;https://oapi.dingtalk.com/robot/send?access_token=xxx&#10;https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=xxx"></textarea>
-                <div class="field-hint">支持飞书 / Lark、钉钉、企业微信机器人 Webhook 地址；钉钉关键词校验请在消息模板中包含关键词。</div>
+                <div class="field-hint">支持飞书 / Lark、钉钉、企业微信机器人 Webhook 地址；钉钉关键词校验请在通用模板中包含关键词。</div>
             </div>
 
             <div class="field-row">
@@ -504,13 +504,34 @@
             </div>
 
             <div class="field-row">
-                <label class="field-label">消息模板</label>
+                <label class="field-label">通用模板</label>
                 <textarea id="notify_template" class="layui-textarea" rows="9"
                     placeholder="留空使用默认模板"></textarea>
                 <div class="field-hint">
+                    用于钉钉、企业微信及飞书结构化卡片发送失败时的降级通知，不改变飞书新版卡片布局。
                     使用 Go text/template 语法，可用变量：ServiceName、Port、Dir、ProjectUrl、ConsoleUrl、ProjectPath、ReleaseNotes、CommitAuthor、CommitSha、CommitShort、ServiceId、Ref、Branch、TaskId、TaskUrl、Action、ActionText、Status、StatusText、Updated、Error、Output、CommandOutput、Time。
                     注意 {{if .Error}} 必须与 {{end}} 写在同一段（如 <code>{{if .Error}}⚠️ **错误信息**：{{.Error}}{{end}}</code>），否则成功时会整段隐藏中间内容。
                 </div>
+            </div>
+
+            <div class="field-row">
+                <label class="field-label">飞书附加内容模板</label>
+                <textarea id="notify_feishu_template" class="layui-textarea" rows="4"
+                    placeholder="留空不显示附加内容；例如：📌 **发布说明**：{{.ReleaseNotes}}"></textarea>
+                <div class="field-hint">插入飞书固定结构化卡片的「变更内容」之后，支持上述变量及 Markdown；单项目和聚合通知共用。主卡片无需编辑 JSON。</div>
+            </div>
+
+            <div class="field-row">
+                <label class="field-label">飞书卡片显示字段</label>
+                <div class="inline-check" style="display: flex; flex-wrap: wrap; gap: 14px;">
+                    <label class="inline-check"><input type="checkbox" id="notify_feishu_repository" checked><span>仓库</span></label>
+                    <label class="inline-check"><input type="checkbox" id="notify_feishu_branch" checked><span>分支</span></label>
+                    <label class="inline-check"><input type="checkbox" id="notify_feishu_port" checked><span>端口</span></label>
+                    <label class="inline-check"><input type="checkbox" id="notify_feishu_directory" checked><span>部署目录</span></label>
+                    <label class="inline-check"><input type="checkbox" id="notify_feishu_operator" checked><span>操作人</span></label>
+                    <label class="inline-check"><input type="checkbox" id="notify_feishu_time" checked><span>时间</span></label>
+                </div>
+                <div class="field-hint">默认全部显示；项目名称、发布状态、失败摘要和控制台入口始终保留。</div>
             </div>
 
             <div class="field-row" style="max-width: 260px;">
@@ -636,6 +657,15 @@
                 urls: urls,
                 title_template: $('#notify_title_template').val(),
                 template: $('#notify_template').val(),
+                feishu_template: $('#notify_feishu_template').val(),
+                feishu_fields: {
+                    repository: $('#notify_feishu_repository').is(':checked'),
+                    branch: $('#notify_feishu_branch').is(':checked'),
+                    port: $('#notify_feishu_port').is(':checked'),
+                    directory: $('#notify_feishu_directory').is(':checked'),
+                    operator: $('#notify_feishu_operator').is(':checked'),
+                    time: $('#notify_feishu_time').is(':checked')
+                },
                 ci_url_template: $.trim($('#notify_ci_url_template').val()),
                 console_url: $.trim($('#notify_console_url').val()),
                 user_map: $('#notify_user_map').val(),
@@ -801,6 +831,11 @@
                     $('#notify_urls').val((notify.urls || []).join('\n'));
                     $('#notify_title_template').val(notify.title_template || '');
                     $('#notify_template').val(notify.template || '');
+                    $('#notify_feishu_template').val(notify.feishu_template || '');
+                    var feishuFields = notify.feishu_fields || {};
+                    $.each(['repository', 'branch', 'port', 'directory', 'operator', 'time'], function (_, field) {
+                        $('#notify_feishu_' + field).prop('checked', feishuFields[field] !== false);
+                    });
                     $('#notify_ci_url_template').val(notify.ci_url_template || '');
                     $('#notify_console_url').val(notify.console_url || '');
                     $('#notify_user_map').val(notify.user_map || '');
