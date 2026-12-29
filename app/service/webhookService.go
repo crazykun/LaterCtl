@@ -49,6 +49,7 @@ type WebhookService struct {
 	commandService *CommandService
 	logService     *LogService
 	notifyService  *NotifyService
+	notifyBatcher  *notifyBatcher
 
 	stateMu      sync.Mutex
 	serviceLocks map[int64]*sync.Mutex
@@ -57,11 +58,13 @@ type WebhookService struct {
 
 func NewWebhookService(db *gorm.DB) *WebhookService {
 	commandService := NewCommandService(db)
+	notifyService := NewNotifyService()
 	return &WebhookService{
 		serviceService: NewServiceService(db),
 		commandService: commandService,
 		logService:     commandService.logService,
-		notifyService:  NewNotifyService(),
+		notifyService:  notifyService,
+		notifyBatcher:  newNotifyBatcher(notifyService),
 		serviceLocks:   make(map[int64]*sync.Mutex),
 		lastCommits:    make(map[int64]string),
 	}
@@ -395,6 +398,10 @@ func (w *WebhookService) notifyUpdate(ctx context.Context, result *model.Webhook
 	serviceURLs := ""
 	if service != nil {
 		serviceURLs = service.NotifyUrls
+	}
+	if w.notifyBatcher != nil {
+		w.notifyBatcher.Add(data, serviceURLs)
+		return
 	}
 	w.notifyService.NotifyAsyncForService(data, serviceURLs)
 }

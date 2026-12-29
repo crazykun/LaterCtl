@@ -64,6 +64,10 @@ type NotifyData struct {
 	Output        string
 	CommandOutput string
 	Time          string
+	ServiceCount  int
+	SuccessCount  int
+	FailedCount   int
+	Services      []NotifyData // 同一次推送的聚合通知项目，单项目通知时为空
 }
 
 // NotifyService 发送机器人通知
@@ -414,6 +418,9 @@ func checkNotifyResponse(channel NotifyChannel, body []byte) error {
 
 func renderNotifyMessage(tmpl string, data NotifyData) (string, error) {
 	if strings.TrimSpace(tmpl) == "" {
+		if len(data.Services) > 1 {
+			return renderBatchNotifyMessage(data), nil
+		}
 		tmpl = defaultNotifyTemplate
 	}
 
@@ -430,6 +437,9 @@ func renderNotifyMessage(tmpl string, data NotifyData) (string, error) {
 }
 
 func prepareNotifyData(data NotifyData) NotifyData {
+	if len(data.Services) > 1 {
+		data = prepareBatchNotifyData(data)
+	}
 	if data.CommitShort == "" && data.CommitSha != "" {
 		data.CommitShort = data.CommitSha
 		if len(data.CommitShort) > 8 {
@@ -487,9 +497,60 @@ func buildTaskURL(data NotifyData, tmpl string) string {
 	return projectURL + "/-/commit/" + data.CommitSha
 }
 
+func prepareBatchNotifyData(data NotifyData) NotifyData {
+	succeeded := 0
+	failed := 0
+	data.Services = append([]NotifyData(nil), data.Services...)
+	for i := range data.Services {
+		data.Services[i] = prepareNotifyData(data.Services[i])
+		if data.Services[i].Status == "failed" {
+			failed++
+		} else {
+			succeeded++
+		}
+	}
+	data.ServiceCount = len(data.Services)
+	data.SuccessCount = succeeded
+	data.FailedCount = failed
+	data.ServiceName = fmt.Sprintf("%d 个项目", len(data.Services))
+	data.Ref = commonBatchValue(data.Services, func(item NotifyData) string { return item.Ref })
+	data.Branch = commonBatchValue(data.Services, func(item NotifyData) string { return item.Branch })
+	data.CommitSha = commonBatchValue(data.Services, func(item NotifyData) string { return item.CommitSha })
+	data.CommitShort = commonBatchValue(data.Services, func(item NotifyData) string { return item.CommitShort })
+	data.CommitAuthor = commonBatchValue(data.Services, func(item NotifyData) string { return item.CommitAuthor })
+	data.ProjectPath = commonBatchValue(data.Services, func(item NotifyData) string { return item.ProjectPath })
+	data.ProjectUrl = commonBatchValue(data.Services, func(item NotifyData) string { return item.ProjectUrl })
+	data.ReleaseNotes = commonBatchValue(data.Services, func(item NotifyData) string { return item.ReleaseNotes })
+	if len(data.Services) > 0 && data.ReleaseNotes != data.Services[0].ReleaseNotes {
+		data.ReleaseNotes = "各项目变更内容见下方项目明细"
+	}
+	if failed > 0 {
+		data.Status = "failed"
+	} else {
+		data.Status = "success"
+	}
+	return data
+}
+
+func commonBatchValue(items []NotifyData, value func(NotifyData) string) string {
+	if len(items) == 0 {
+		return ""
+	}
+	first := value(items[0])
+	for _, item := range items[1:] {
+		if value(item) != first {
+			return ""
+		}
+	}
+	return first
+}
+
 // renderNotifyTitle 按配置的标题模板渲染通知标题，模板为空或渲染失败时使用默认标题
 func renderNotifyTitle(tmpl string, data NotifyData) string {
 	tmpl = strings.TrimSpace(tmpl)
+	if tmpl == "" && len(data.Services) > 1 {
+		return batchNotifyTitle(data)
+	}
 	if tmpl == "" {
 		tmpl = defaultNotifyTitleTemplate
 	}
@@ -506,6 +567,79 @@ func renderNotifyTitle(tmpl string, data NotifyData) string {
 		return notifyTitle(data)
 	}
 	return title
+}
+
+func batchNotifyTitle(data NotifyData) string {
+	count := len(data.Services)
+	if count == 0 {
+		count = data.ServiceCount
+	}
+	switch {
+	case data.FailedCount == 0:
+		return fmt.Sprintf("%d 个项目更新成功", count)
+	case data.SuccessCount == 0:
+		return fmt.Sprintf("%d 个项目更新失败", count)
+	default:
+		return fmt.Sprintf("%d 个项目更新完成（%d 成功，%d 失败）", count, data.SuccessCount, data.FailedCount)
+	}
+}
+
+// renderBatchNotifyMessage 同一次推送只展示一份公共信息，项目差异保留在明细中
+func renderBatchNotifyMessage(data NotifyData) string {
+	var b strings.Builder
+	if data.ProjectPath != "" || data.ProjectUrl != "" {
+		name := data.ProjectPath
+		if name == "" {
+			name = data.ProjectUrl
+		}
+		b.WriteString("📦 **仓库**：")
+		if data.ProjectUrl != "" {
+			fmt.Fprintf(&b, "[%s](%s)", name, data.ProjectUrl)
+		} else {
+			b.WriteString(name)
+		}
+		b.WriteByte('\n')
+	}
+	if data.Branch != "" {
+		fmt.Fprintf(&b, "🌿 **分支**：%s\n", data.Branch)
+	}
+	fmt.Fprintf(&b, "👤 **操作人**：%s\n", notifyDisplayValue(data.CommitAuthor))
+	fmt.Fprintf(&b, "📄 **变更内容**：%s\n", notifyDisplayValue(data.ReleaseNotes))
+	if data.FailedCount > 0 {
+		fmt.Fprintf(&b, "❌ **发布状态**：%d 个成功，%d 个失败\n", data.SuccessCount, data.FailedCount)
+	} else {
+		fmt.Fprintf(&b, "✅ **发布状态**：全部成功（%d 个项目）\n", data.SuccessCount)
+	}
+	for _, item := range data.Services {
+		statusIcon := "✅"
+		if item.Status == "failed" {
+			statusIcon = "❌"
+		}
+		b.WriteString("\n---\n")
+		fmt.Fprintf(&b, "%s **%s** · %s\n", statusIcon, item.ServiceName, item.StatusText)
+		fmt.Fprintf(&b, "🔌 端口：%d ｜ 📁 `%s`\n", item.Port, notifyDisplayValue(item.Dir))
+		if data.ReleaseNotes != item.ReleaseNotes {
+			fmt.Fprintf(&b, "📄 变更内容：%s\n", notifyDisplayValue(item.ReleaseNotes))
+		}
+		if data.CommitAuthor != item.CommitAuthor && item.CommitAuthor != "" {
+			fmt.Fprintf(&b, "👤 操作人：%s\n", item.CommitAuthor)
+		}
+		if item.Error != "" {
+			fmt.Fprintf(&b, "⚠️ 错误信息：%s\n", item.Error)
+		}
+		if item.ConsoleUrl != "" {
+			fmt.Fprintf(&b, "🔗 [服务管理](%s)\n", item.ConsoleUrl)
+		}
+	}
+	fmt.Fprintf(&b, "\n🕒 **时间**：%s", data.Time)
+	return b.String()
+}
+
+func notifyDisplayValue(value string) string {
+	if value = strings.TrimSpace(value); value != "" {
+		return value
+	}
+	return "-"
 }
 
 func notifyTitle(data NotifyData) string {
