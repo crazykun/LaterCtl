@@ -45,6 +45,20 @@ func TestBuildNotifyConfig(t *testing.T) {
 	if cfg.Timeout != 5*time.Second {
 		t.Fatalf("default timeout = %v", cfg.Timeout)
 	}
+	if cfg.BatchDelay != time.Second || !cfg.BatchDelayExplicit {
+		t.Fatalf("default batch delay = %v, explicit = %v", cfg.BatchDelay, cfg.BatchDelayExplicit)
+	}
+
+	zero := 0
+	zeroCfg, err := buildNotifyConfig(&SaveNotifySettingsRequest{BatchDelaySeconds: &zero})
+	if err != nil || zeroCfg.BatchDelay != 0 || !zeroCfg.BatchDelayExplicit {
+		t.Fatalf("zero batch delay = %+v, err = %v", zeroCfg, err)
+	}
+	for _, value := range []int{-1, 61} {
+		if _, err := buildNotifyConfig(&SaveNotifySettingsRequest{BatchDelaySeconds: &value}); err == nil {
+			t.Fatalf("expected batch delay validation error for %d", value)
+		}
+	}
 
 	_, err = buildNotifyConfig(&SaveNotifySettingsRequest{
 		CIURLTemplate: "{{.ProjectPath",

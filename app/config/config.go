@@ -1,8 +1,10 @@
 package config
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -88,16 +90,46 @@ type MonitorConfig struct {
 	RetentionDays   int           `mapstructure:"retention_days"`
 }
 
+const DefaultNotifyBatchDelay = time.Second
+
 // NotifyConfig 消息通知配置
 type NotifyConfig struct {
-	Enabled       bool          `mapstructure:"enabled"`
-	URLs          []string      `mapstructure:"urls"`
-	TitleTemplate string        `mapstructure:"title_template"`
-	Template      string        `mapstructure:"template"`
-	CIURLTemplate string        `mapstructure:"ci_url_template"`
-	ConsoleURL    string        `mapstructure:"console_url"`
-	UserMap       string        `mapstructure:"user_map"`
-	Timeout       time.Duration `mapstructure:"timeout"`
+	Enabled            bool          `mapstructure:"enabled"`
+	URLs               []string      `mapstructure:"urls"`
+	TitleTemplate      string        `mapstructure:"title_template"`
+	Template           string        `mapstructure:"template"`
+	CIURLTemplate      string        `mapstructure:"ci_url_template"`
+	ConsoleURL         string        `mapstructure:"console_url"`
+	UserMap            string        `mapstructure:"user_map"`
+	Timeout            time.Duration `mapstructure:"timeout"`
+	BatchDelay         time.Duration `mapstructure:"batch_delay" json:"BatchDelay"`
+	BatchDelayExplicit bool          `mapstructure:"-" json:"-"`
+}
+
+// UnmarshalJSON 区分旧配置未设置聚合延迟与显式配置为 0 的情况
+func (n *NotifyConfig) UnmarshalJSON(data []byte) error {
+	type notifyConfigAlias NotifyConfig
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	var decoded notifyConfigAlias
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return err
+	}
+	*n = NotifyConfig(decoded)
+	for key := range raw {
+		if strings.EqualFold(key, "BatchDelay") {
+			n.BatchDelayExplicit = true
+			break
+		}
+	}
+	return nil
+}
+
+func (n NotifyConfig) MarshalJSON() ([]byte, error) {
+	type notifyConfigAlias NotifyConfig
+	return json.Marshal(notifyConfigAlias(n))
 }
 
 // ServiceTemplateConfig 通用启动脚本模板
@@ -305,6 +337,7 @@ func setDefaults() {
 	viper.SetDefault("notify.ci_url_template", "")
 	viper.SetDefault("notify.console_url", "")
 	viper.SetDefault("notify.timeout", "5s")
+	viper.SetDefault("notify.batch_delay", DefaultNotifyBatchDelay)
 }
 
 // validateConfig 验证配置

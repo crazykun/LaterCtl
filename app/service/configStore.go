@@ -161,6 +161,10 @@ func ApplyDatabaseConfig(db *gorm.DB, cfg *config.Config) error {
 	if len(cfg.ServiceTemplates) == 0 {
 		cfg.ServiceTemplates = config.DefaultServiceTemplates()
 	}
+	if !cfg.Notify.BatchDelayExplicit {
+		cfg.Notify.BatchDelay = config.DefaultNotifyBatchDelay
+		cfg.Notify.BatchDelayExplicit = true
+	}
 
 	items := []struct {
 		key         string
