@@ -258,8 +258,8 @@ func (n *NotifyService) sendOne(ctx context.Context, rawURL string, data NotifyD
 	}
 
 	body = applyNotifyMention(body, mention, channel)
-	if channel == NotifyChannelFeishu && len(data.Services) > 1 {
-		return n.sendFeishuBatchCard(ctx, rawURL, data, title, body, timeout, mention)
+	if channel == NotifyChannelFeishu {
+		return n.sendFeishuCard(ctx, rawURL, data, title, body, timeout, mention)
 	}
 	payload, err := buildNotifyPayload(channel, title, truncateNotifyText(body, channel), failed)
 	if err != nil {

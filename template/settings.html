@@ -515,8 +515,8 @@
 
             <div class="field-row" style="max-width: 260px;">
                 <label class="field-label">聚合等待时间（秒）</label>
-                <input type="number" id="notify_batch_delay" class="layui-input" min="0" max="60" value="1">
-                <div class="field-hint">同一次推送最后一个结果到达后，等待多久再发送合并通知；默认 1 秒，0 表示不额外等待。</div>
+                <input type="number" id="notify_batch_delay" class="layui-input" min="0" max="60" step="0.1" value="1">
+                <div class="field-hint">支持小数秒，如 1.5；同一次推送最后一个结果到达后，等待多久再发送合并通知。默认 1 秒，0 表示不额外等待。</div>
             </div>
 
             <div class="field-row" style="max-width: 260px;">
@@ -640,7 +640,7 @@
                 console_url: $.trim($('#notify_console_url').val()),
                 user_map: $('#notify_user_map').val(),
                 timeout_seconds: parseInt($('#notify_timeout').val(), 10) || 5,
-                batch_delay_seconds: parseInt($('#notify_batch_delay').val(), 10) || 0
+                batch_delay_seconds: parseFloat($('#notify_batch_delay').val()) || 0
             };
         }
 
