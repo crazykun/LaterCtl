@@ -126,8 +126,12 @@ func TestRenderBatchNotifyTitleAndFooter(t *testing.T) {
 		testBatchNotifyData(4, "www_extra", "abc123"),
 	}
 	data := prepareNotifyData(NotifyData{Services: items})
-	if title := batchNotifyTitle(data); title != "www / www_91 / www_1102 等 4 个项目更新成功" {
+	if title := batchNotifyTitle(data); title != "www / www_91 / www_1102 等更新成功" {
 		t.Fatalf("title = %q", title)
+	}
+	customTitle := "【测试环境 2】 " + defaultNotifyTitleTemplate
+	if title := renderNotifyTitle(customTitle, data); title != "【测试环境 2】 www / www_91 / www_1102 等更新成功" {
+		t.Fatalf("custom title = %q", title)
 	}
 	body, err := renderNotifyMessage("", data)
 	if err != nil {
