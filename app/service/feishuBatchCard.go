@@ -4,14 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"later_ctl/app/config"
 	"log"
 	"strings"
 	"time"
 )
 
 // sendFeishuCard 优先发送结构化卡片；旧客户端不支持新组件时回退到兼容卡片。
-func (n *NotifyService) sendFeishuCard(ctx context.Context, rawURL string, data NotifyData, title, body string, timeout time.Duration, mention *NotifyUserMention) error {
-	payload, err := buildFeishuCard(data, title, mention)
+func (n *NotifyService) sendFeishuCard(ctx context.Context, rawURL string, data NotifyData, title, body string, timeout time.Duration, mention *NotifyUserMention, cfg *config.NotifyConfig) error {
+	payload, err := buildFeishuCard(data, title, mention, cfg)
 	if err != nil {
 		return err
 	}
@@ -32,7 +33,13 @@ func (n *NotifyService) sendFeishuCard(ctx context.Context, rawURL string, data 
 	return n.postNotifyPayload(fallbackCtx, rawURL, NotifyChannelFeishu, fallback)
 }
 
-func buildFeishuCard(data NotifyData, title string, mention *NotifyUserMention) ([]byte, error) {
+func buildFeishuCard(data NotifyData, title string, mention *NotifyUserMention, cfg *config.NotifyConfig) ([]byte, error) {
+	var feishuTemplate string
+	var fields config.FeishuFields
+	if cfg != nil {
+		feishuTemplate = cfg.FeishuTemplate
+		fields = cfg.FeishuFields
+	}
 	if len(data.Services) == 0 {
 		data.Services = []NotifyData{data}
 		data.ServiceCount = 1
@@ -65,18 +72,38 @@ func buildFeishuCard(data NotifyData, title string, mention *NotifyUserMention) 
 		}
 	}
 
-	elements := []interface{}{
-		feishuMarkdownColumnSet(
-			feishuRepositoryMarkdown(data),
-			"🌿 **分支**\n"+notifyDisplayValue(data.Branch),
-		),
-		feishuMarkdown("📝 **变更内容**\n" + notifyDisplayValue(data.ReleaseNotes)),
-		feishuMarkdown(fmt.Sprintf("**发布状态**　<font color='%s'>%s</font>", statusColor, statusText)),
+	elements := make([]interface{}, 0, 10)
+	if feishuFieldEnabled(fields.Repository) || feishuFieldEnabled(fields.Branch) {
+		repository := ""
+		branch := ""
+		if feishuFieldEnabled(fields.Repository) {
+			repository = feishuRepositoryMarkdown(data)
+		}
+		if feishuFieldEnabled(fields.Branch) {
+			branch = "🌿 **分支**\n" + notifyDisplayValue(data.Branch)
+		}
+		if repository != "" && branch != "" {
+			elements = append(elements, feishuMarkdownColumnSet(repository, branch))
+		} else {
+			elements = append(elements, feishuMarkdown(repository+branch))
+		}
 	}
+	elements = append(elements, feishuMarkdown("📝 **变更内容**\n"+notifyDisplayValue(data.ReleaseNotes)))
+	if feishuTemplate != "" {
+		content, err := executeNotifyTemplate(feishuTemplate, data)
+		if err != nil {
+			log.Printf("渲染飞书附加模板失败: %v", err)
+			content = "⚠️ 飞书附加模板渲染失败，请检查配置"
+		}
+		if content != "" {
+			elements = append(elements, feishuMarkdown(content))
+		}
+	}
+	elements = append(elements, feishuMarkdown(fmt.Sprintf("**发布状态**　<font color='%s'>%s</font>", statusColor, statusText)))
 	if failures := feishuBatchFailureSummary(data.Services); failures != "" {
 		elements = append(elements, feishuMarkdown("<font color='red'>**失败摘要**</font>\n"+failures))
 	}
-	elements = append(elements, feishuBatchServiceTable(data.Services))
+	elements = append(elements, feishuBatchServiceTable(data.Services, fields))
 	consoleURL := batchConsoleURL(data.Services)
 	if len(data.Services) == 1 {
 		consoleURL = data.Services[0].ConsoleUrl
@@ -85,21 +112,26 @@ func buildFeishuCard(data NotifyData, title string, mention *NotifyUserMention) 
 		elements = append(elements, feishuConsoleButton(consoleURL))
 	}
 
-	operator := notifyDisplayValue(data.CommitAuthor)
-	if tag := notifyMentionTag(mention, NotifyChannelFeishu); tag != "" {
-		operator += " " + tag
+	if feishuFieldEnabled(fields.Operator) {
+		operator := notifyDisplayValue(data.CommitAuthor)
+		if tag := notifyMentionTag(mention, NotifyChannelFeishu); tag != "" {
+			operator += " " + tag
+		}
+		elements = append(elements, feishuMarkdown("👤 "+operator))
 	}
-	footer := map[string]interface{}{
-		"tag": "div",
-		"text": map[string]interface{}{
-			"tag":        "plain_text",
-			"content":    "🕒 " + data.Time,
-			"text_size":  "notation",
-			"text_color": "grey",
-		},
-		"margin": "4px 0 0 0",
+	if feishuFieldEnabled(fields.Time) {
+		footer := map[string]interface{}{
+			"tag": "div",
+			"text": map[string]interface{}{
+				"tag":        "plain_text",
+				"content":    "🕒 " + data.Time,
+				"text_size":  "notation",
+				"text_color": "grey",
+			},
+			"margin": "4px 0 0 0",
+		}
+		elements = append(elements, footer)
 	}
-	elements = append(elements, feishuMarkdown("👤 "+operator), footer)
 
 	return json.Marshal(map[string]interface{}{
 		"msg_type": "interactive",
@@ -133,7 +165,11 @@ func feishuRepositoryMarkdown(data NotifyData) string {
 	return "📦 **仓库**\n" + name
 }
 
-func feishuBatchServiceTable(items []NotifyData) map[string]interface{} {
+func feishuFieldEnabled(field *bool) bool {
+	return field == nil || *field
+}
+
+func feishuBatchServiceTable(items []NotifyData, fields config.FeishuFields) map[string]interface{} {
 	rows := make([]map[string]interface{}, 0, len(items))
 	for _, item := range items {
 		status := "green"
@@ -159,6 +195,16 @@ func feishuBatchServiceTable(items []NotifyData) map[string]interface{} {
 	if pageSize < 1 {
 		pageSize = 1
 	}
+	columns := []map[string]interface{}{
+		{"name": "service", "display_name": "项目", "data_type": "lark_md", "width": "auto"},
+	}
+	if feishuFieldEnabled(fields.Port) {
+		columns = append(columns, map[string]interface{}{"name": "port", "display_name": "端口", "data_type": "number", "width": "auto"})
+	}
+	columns = append(columns, map[string]interface{}{"name": "status", "display_name": "状态", "data_type": "options", "width": "auto"})
+	if feishuFieldEnabled(fields.Directory) {
+		columns = append(columns, map[string]interface{}{"name": "directory", "display_name": "部署目录", "data_type": "lark_md", "width": "auto"})
+	}
 	return map[string]interface{}{
 		"tag":                 "table",
 		"page_size":           pageSize,
@@ -172,13 +218,8 @@ func feishuBatchServiceTable(items []NotifyData) map[string]interface{} {
 			"bold":             true,
 			"lines":            1,
 		},
-		"columns": []map[string]interface{}{
-			{"name": "service", "display_name": "项目", "data_type": "lark_md", "width": "auto"},
-			{"name": "port", "display_name": "端口", "data_type": "number", "width": "auto"},
-			{"name": "status", "display_name": "状态", "data_type": "options", "width": "auto"},
-			{"name": "directory", "display_name": "部署目录", "data_type": "lark_md", "width": "auto"},
-		},
-		"rows": rows,
+		"columns": columns,
+		"rows":    rows,
 	}
 }
 

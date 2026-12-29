@@ -98,12 +98,25 @@ type NotifyConfig struct {
 	URLs               []string      `mapstructure:"urls"`
 	TitleTemplate      string        `mapstructure:"title_template"`
 	Template           string        `mapstructure:"template"`
+	FeishuTemplate     string        `mapstructure:"feishu_template"`
+	FeishuFields       FeishuFields  `mapstructure:"feishu_fields"`
 	CIURLTemplate      string        `mapstructure:"ci_url_template"`
 	ConsoleURL         string        `mapstructure:"console_url"`
 	UserMap            string        `mapstructure:"user_map"`
 	Timeout            time.Duration `mapstructure:"timeout"`
 	BatchDelay         time.Duration `mapstructure:"batch_delay" json:"BatchDelay"`
 	BatchDelayExplicit bool          `mapstructure:"-" json:"-"`
+}
+
+// FeishuFields 控制结构化卡片的可选信息，布尔指针保留旧配置的默认值
+// 指针不会通过 Viper 自动填充，仅用于区分未配置与显式关闭。
+type FeishuFields struct {
+	Repository *bool `mapstructure:"repository"`
+	Branch     *bool `mapstructure:"branch"`
+	Port       *bool `mapstructure:"port"`
+	Directory  *bool `mapstructure:"directory"`
+	Operator   *bool `mapstructure:"operator"`
+	Time       *bool `mapstructure:"time"`
 }
 
 // UnmarshalJSON 区分旧配置未设置聚合延迟与显式配置为 0 的情况

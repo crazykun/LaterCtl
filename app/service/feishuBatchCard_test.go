@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"later_ctl/app/config"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -13,7 +14,7 @@ import (
 
 func TestBuildFeishuCardForSingleService(t *testing.T) {
 	data := prepareNotifyData(testBatchNotifyData(7, "www_91", "abc123"))
-	payload, err := buildFeishuCard(data, "【测试环境】 www_91 更新成功", nil)
+	payload, err := buildFeishuCard(data, "【测试环境】 www_91 更新成功", nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +32,7 @@ func TestBuildFeishuCardForSingleService(t *testing.T) {
 	}
 	data.Status = "failed"
 	data.Error = "启动失败"
-	failedPayload, err := buildFeishuCard(data, "www_91 更新失败", nil)
+	failedPayload, err := buildFeishuCard(data, "www_91 更新失败", nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,6 +40,51 @@ func TestBuildFeishuCardForSingleService(t *testing.T) {
 		if !strings.Contains(string(failedPayload), want) {
 			t.Errorf("single service failure card missing %q: %s", want, failedPayload)
 		}
+	}
+}
+
+func TestBuildFeishuCardTemplateAndFields(t *testing.T) {
+	data := prepareNotifyData(testBatchNotifyData(1, "www", "abc123"))
+	hidden := false
+	cfg := &config.NotifyConfig{
+		FeishuTemplate: "📌 **附加说明**：{{.ServiceName}} · {{.ReleaseNotes}}",
+		FeishuFields: config.FeishuFields{
+			Repository: &hidden,
+			Port:       &hidden,
+			Directory:  &hidden,
+			Operator:   &hidden,
+			Time:       &hidden,
+		},
+	}
+	payload, err := buildFeishuCard(data, "www 更新成功", nil, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(payload)
+	for _, want := range []string{"📌 **附加说明**：www · 修复发布问题", "🌿 **分支**"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("customized card missing %q: %s", want, text)
+		}
+	}
+	for _, unwanted := range []string{"📦 **仓库**", `"name":"port"`, `"name":"directory"`, "👤 tester", "🕒"} {
+		if strings.Contains(text, unwanted) {
+			t.Errorf("customized card should not contain %q: %s", unwanted, text)
+		}
+	}
+}
+
+func TestBuildFeishuBatchCardUsesCustomTemplate(t *testing.T) {
+	data := prepareNotifyData(NotifyData{Services: []NotifyData{
+		testBatchNotifyData(1, "www", "abc123"),
+		testBatchNotifyData(2, "www_91", "abc123"),
+	}})
+	cfg := &config.NotifyConfig{FeishuTemplate: "附加 {{.ServiceCount}} 项：{{range .Services}}[{{.ServiceName}}]{{end}}"}
+	payload, err := buildFeishuCard(data, "www / www_91 更新成功", nil, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(payload), "附加 2 项：[www][www_91]") {
+		t.Fatalf("aggregate custom template not rendered: %s", payload)
 	}
 }
 
@@ -53,7 +99,7 @@ func TestBuildFeishuBatchCard(t *testing.T) {
 	data.Time = "2026-12-29 11:10:57"
 	mention := &NotifyUserMention{Author: "tester", FeishuID: "ou_test"}
 
-	payload, err := buildFeishuCard(data, "www / www_91 更新失败", mention)
+	payload, err := buildFeishuCard(data, "www / www_91 更新失败", mention, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,6 +189,7 @@ func TestFeishuBatchCardFallsBackWhenRejected(t *testing.T) {
 		"www / www_91 更新成功",
 		"fallback body",
 		time.Second,
+		nil,
 		nil,
 	)
 	if err != nil {
