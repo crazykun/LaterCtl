@@ -69,7 +69,8 @@ func TestNotifyBatcherCombinesSamePushAndBot(t *testing.T) {
 	defer func() { config.GlobalConfig = oldConfig }()
 
 	batcher := newNotifyBatcher(NewNotifyService())
-	batcher.quietPeriod = 20 * time.Millisecond
+	batchDelay := 20 * time.Millisecond
+	batcher.batchDelay = &batchDelay
 	batcher.Add(testBatchNotifyData(1, "www", "abc123"), "")
 	batcher.Add(testBatchNotifyData(2, "www_91", "abc123"), botURL)
 
@@ -114,7 +115,8 @@ func TestNotifyBatcherDoesNotMixPushesOrBots(t *testing.T) {
 	defer func() { config.GlobalConfig = oldConfig }()
 
 	batcher := newNotifyBatcher(NewNotifyService())
-	batcher.quietPeriod = 20 * time.Millisecond
+	batchDelay := 20 * time.Millisecond
+	batcher.batchDelay = &batchDelay
 	batcher.Add(testBatchNotifyData(1, "www", "abc123"), "")
 	batcher.Add(testBatchNotifyData(2, "www_91", "def456"), "")
 
@@ -140,7 +142,11 @@ func TestRenderBatchNotifyMessagePartialFailure(t *testing.T) {
 	if title := renderNotifyTitle("", data); title != "2 个项目更新完成（1 成功，1 失败）" {
 		t.Fatalf("title = %q", title)
 	}
-	body, err := renderNotifyMessage("", data)
+	customTitle := "【测试环境】 " + defaultNotifyTitleTemplate
+	if title := renderNotifyTitle(customTitle, data); title != "【测试环境】 服务汇总 更新失败" {
+		t.Fatalf("custom title = %q", title)
+	}
+	body, err := renderNotifyMessage("旧的单项目正文 {{.ServiceName}}", data)
 	if err != nil {
 		t.Fatal(err)
 	}

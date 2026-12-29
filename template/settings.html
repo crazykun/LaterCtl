@@ -514,6 +514,12 @@
             </div>
 
             <div class="field-row" style="max-width: 260px;">
+                <label class="field-label">聚合等待时间（秒）</label>
+                <input type="number" id="notify_batch_delay" class="layui-input" min="0" max="60" value="1">
+                <div class="field-hint">同一次推送最后一个结果到达后，等待多久再发送合并通知；默认 1 秒，0 表示不额外等待。</div>
+            </div>
+
+            <div class="field-row" style="max-width: 260px;">
                 <label class="field-label">发送超时（秒）</label>
                 <input type="number" id="notify_timeout" class="layui-input" min="1" max="300" value="5">
             </div>
@@ -633,7 +639,8 @@
                 ci_url_template: $.trim($('#notify_ci_url_template').val()),
                 console_url: $.trim($('#notify_console_url').val()),
                 user_map: $('#notify_user_map').val(),
-                timeout_seconds: parseInt($('#notify_timeout').val(), 10) || 5
+                timeout_seconds: parseInt($('#notify_timeout').val(), 10) || 5,
+                batch_delay_seconds: parseInt($('#notify_batch_delay').val(), 10) || 0
             };
         }
 
@@ -798,6 +805,7 @@
                     $('#notify_console_url').val(notify.console_url || '');
                     $('#notify_user_map').val(notify.user_map || '');
                     $('#notify_timeout').val(notify.timeout_seconds || 5);
+                    $('#notify_batch_delay').val(notify.batch_delay_seconds ?? 1);
 
                     $('#templateList').empty();
                     var templates = data.templates || [];
