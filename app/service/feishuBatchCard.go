@@ -9,9 +9,9 @@ import (
 	"time"
 )
 
-// sendFeishuBatchCard 优先发送结构化卡片；旧客户端不支持新组件时回退到兼容卡片。
-func (n *NotifyService) sendFeishuBatchCard(ctx context.Context, rawURL string, data NotifyData, title, body string, timeout time.Duration, mention *NotifyUserMention) error {
-	payload, err := buildFeishuBatchCard(data, title, mention)
+// sendFeishuCard 优先发送结构化卡片；旧客户端不支持新组件时回退到兼容卡片。
+func (n *NotifyService) sendFeishuCard(ctx context.Context, rawURL string, data NotifyData, title, body string, timeout time.Duration, mention *NotifyUserMention) error {
+	payload, err := buildFeishuCard(data, title, mention)
 	if err != nil {
 		return err
 	}
@@ -32,10 +32,25 @@ func (n *NotifyService) sendFeishuBatchCard(ctx context.Context, rawURL string, 
 	return n.postNotifyPayload(fallbackCtx, rawURL, NotifyChannelFeishu, fallback)
 }
 
-func buildFeishuBatchCard(data NotifyData, title string, mention *NotifyUserMention) ([]byte, error) {
+func buildFeishuCard(data NotifyData, title string, mention *NotifyUserMention) ([]byte, error) {
+	if len(data.Services) == 0 {
+		data.Services = []NotifyData{data}
+		data.ServiceCount = 1
+		if data.Status == "failed" {
+			data.FailedCount = 1
+		} else {
+			data.SuccessCount = 1
+		}
+	}
 	headerColor := "green"
 	statusColor := "green"
 	statusText := fmt.Sprintf("全部成功 · %d/%d", data.SuccessCount, data.ServiceCount)
+	if len(data.Services) == 1 {
+		statusText = "成功"
+		if data.FailedCount > 0 {
+			statusText = "失败"
+		}
+	}
 	if data.FailedCount > 0 {
 		headerColor = "orange"
 		statusColor = "orange"
@@ -44,6 +59,9 @@ func buildFeishuBatchCard(data NotifyData, title string, mention *NotifyUserMent
 			headerColor = "red"
 			statusColor = "red"
 			statusText = fmt.Sprintf("全部失败 · %d/%d", data.FailedCount, data.ServiceCount)
+			if len(data.Services) == 1 {
+				statusText = "失败"
+			}
 		}
 	}
 
@@ -59,7 +77,11 @@ func buildFeishuBatchCard(data NotifyData, title string, mention *NotifyUserMent
 		elements = append(elements, feishuMarkdown("<font color='red'>**失败摘要**</font>\n"+failures))
 	}
 	elements = append(elements, feishuBatchServiceTable(data.Services))
-	if consoleURL := batchConsoleURL(data.Services); consoleURL != "" {
+	consoleURL := batchConsoleURL(data.Services)
+	if len(data.Services) == 1 {
+		consoleURL = data.Services[0].ConsoleUrl
+	}
+	if consoleURL != "" {
 		elements = append(elements, feishuConsoleButton(consoleURL))
 	}
 
