@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,6 +10,29 @@ import (
 
 	"gopkg.in/yaml.v3"
 )
+
+func TestNotifyBatchDelayJSONCompatibility(t *testing.T) {
+	var legacy NotifyConfig
+	if err := json.Unmarshal([]byte(`{"Enabled":true,"Timeout":5000000000}`), &legacy); err != nil {
+		t.Fatal(err)
+	}
+	if legacy.BatchDelayExplicit {
+		t.Fatal("legacy config must be marked as using the default batch delay")
+	}
+
+	zero := NotifyConfig{BatchDelayExplicit: true}
+	data, err := json.Marshal(zero)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded NotifyConfig
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if !decoded.BatchDelayExplicit || decoded.BatchDelay != 0 {
+		t.Fatalf("explicit zero batch delay not preserved: %+v", decoded)
+	}
+}
 
 func TestUpdateNotifyConfig(t *testing.T) {
 	dir := t.TempDir()
@@ -43,6 +67,7 @@ notify:
 		Template:      "服务: {{.ServiceName}}\n状态: {{.StatusText}}",
 		CIURLTemplate: "https://github.com/{{.ProjectPath}}/actions",
 		Timeout:       8 * time.Second,
+		BatchDelay:    time.Second,
 	}
 	if err := UpdateNotifyConfig(cfg); err != nil {
 		t.Fatalf("UpdateNotifyConfig failed: %v", err)
@@ -64,6 +89,7 @@ notify:
 			Template      string   `yaml:"template"`
 			CIURLTemplate string   `yaml:"ci_url_template"`
 			Timeout       string   `yaml:"timeout"`
+			BatchDelay    string   `yaml:"batch_delay"`
 		} `yaml:"notify"`
 	}
 	if err := yaml.Unmarshal(data, &parsed); err != nil {
@@ -73,7 +99,7 @@ notify:
 		parsed.Notify.URLs[0] != cfg.URLs[0] || parsed.Notify.URLs[1] != cfg.URLs[1] ||
 		parsed.Notify.TitleTemplate != cfg.TitleTemplate ||
 		parsed.Notify.Template != cfg.Template || parsed.Notify.CIURLTemplate != cfg.CIURLTemplate ||
-		parsed.Notify.Timeout != "8s" {
+		parsed.Notify.Timeout != "8s" || parsed.Notify.BatchDelay != "1s" {
 		t.Fatalf("saved notify config mismatch: %+v", parsed.Notify)
 	}
 	if GlobalConfig.Notify.Timeout != 8*time.Second || !GlobalConfig.Notify.Enabled {

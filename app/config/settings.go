@@ -43,6 +43,7 @@ func UpdateNotifyConfig(cfg NotifyConfig) error {
 		setScalarChild(notifyNode, "ci_url_template", cfg.CIURLTemplate, "!!str")
 		setScalarChild(notifyNode, "console_url", cfg.ConsoleURL, "!!str")
 		setScalarChild(notifyNode, "timeout", cfg.Timeout.String(), "!!str")
+		setScalarChild(notifyNode, "batch_delay", cfg.BatchDelay.String(), "!!str")
 		return nil
 	})
 	if err != nil {

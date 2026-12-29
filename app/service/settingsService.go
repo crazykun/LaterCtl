@@ -17,14 +17,15 @@ import (
 
 // NotifySettingsView 通知配置视图
 type NotifySettingsView struct {
-	Enabled        bool     `json:"enabled"`
-	URLs           []string `json:"urls"`
-	TitleTemplate  string   `json:"title_template"`
-	Template       string   `json:"template"`
-	CIURLTemplate  string   `json:"ci_url_template"`
-	ConsoleURL     string   `json:"console_url"`
-	UserMap        string   `json:"user_map"`
-	TimeoutSeconds int      `json:"timeout_seconds"`
+	Enabled           bool     `json:"enabled"`
+	URLs              []string `json:"urls"`
+	TitleTemplate     string   `json:"title_template"`
+	Template          string   `json:"template"`
+	CIURLTemplate     string   `json:"ci_url_template"`
+	ConsoleURL        string   `json:"console_url"`
+	UserMap           string   `json:"user_map"`
+	TimeoutSeconds    int      `json:"timeout_seconds"`
+	BatchDelaySeconds *int     `json:"batch_delay_seconds"`
 }
 
 // SettingsView 系统配置视图
@@ -82,14 +83,15 @@ type SaveDatabaseSettingsRequest struct {
 
 // SaveNotifySettingsRequest 保存通知配置请求
 type SaveNotifySettingsRequest struct {
-	Enabled        bool     `json:"enabled"`
-	URLs           []string `json:"urls"`
-	TitleTemplate  string   `json:"title_template"`
-	Template       string   `json:"template"`
-	CIURLTemplate  string   `json:"ci_url_template"`
-	ConsoleURL     string   `json:"console_url"`
-	UserMap        string   `json:"user_map"`
-	TimeoutSeconds int      `json:"timeout_seconds"`
+	Enabled           bool     `json:"enabled"`
+	URLs              []string `json:"urls"`
+	TitleTemplate     string   `json:"title_template"`
+	Template          string   `json:"template"`
+	CIURLTemplate     string   `json:"ci_url_template"`
+	ConsoleURL        string   `json:"console_url"`
+	UserMap           string   `json:"user_map"`
+	TimeoutSeconds    int      `json:"timeout_seconds"`
+	BatchDelaySeconds *int     `json:"batch_delay_seconds"`
 }
 
 // SaveTemplatesRequest 保存启动脚本模板请求
@@ -119,6 +121,10 @@ func (s *SettingsService) Get() *SettingsView {
 	notifyTimeout := int(cfg.Notify.Timeout / time.Second)
 	if notifyTimeout <= 0 {
 		notifyTimeout = 5
+	}
+	notifyBatchDelay := int(cfg.Notify.BatchDelay / time.Second)
+	if cfg.Notify.BatchDelay == 0 && !cfg.Notify.BatchDelayExplicit {
+		notifyBatchDelay = int(defaultNotifyBatchDelay / time.Second)
 	}
 	notifyTitleTemplate := strings.TrimSpace(cfg.Notify.TitleTemplate)
 	if notifyTitleTemplate == "" {
@@ -154,14 +160,15 @@ func (s *SettingsService) Get() *SettingsView {
 			PasswordSet: dbCfg.Password != "",
 		},
 		Notify: NotifySettingsView{
-			Enabled:        cfg.Notify.Enabled,
-			URLs:           urls,
-			TitleTemplate:  notifyTitleTemplate,
-			Template:       notifyTemplate,
-			CIURLTemplate:  cfg.Notify.CIURLTemplate,
-			ConsoleURL:     cfg.Notify.ConsoleURL,
-			UserMap:        cfg.Notify.UserMap,
-			TimeoutSeconds: notifyTimeout,
+			Enabled:           cfg.Notify.Enabled,
+			URLs:              urls,
+			TitleTemplate:     notifyTitleTemplate,
+			Template:          notifyTemplate,
+			CIURLTemplate:     cfg.Notify.CIURLTemplate,
+			ConsoleURL:        cfg.Notify.ConsoleURL,
+			UserMap:           cfg.Notify.UserMap,
+			TimeoutSeconds:    notifyTimeout,
+			BatchDelaySeconds: &notifyBatchDelay,
 		},
 		Templates: config.GetServiceTemplates(),
 	}
@@ -485,15 +492,25 @@ func buildNotifyConfig(req *SaveNotifySettingsRequest) (config.NotifyConfig, err
 		}
 	}
 
+	batchDelaySeconds := int(defaultNotifyBatchDelay / time.Second)
+	if req.BatchDelaySeconds != nil {
+		batchDelaySeconds = *req.BatchDelaySeconds
+	}
+	if batchDelaySeconds < 0 || batchDelaySeconds > int(maxNotifyBatchDelay/time.Second) {
+		return config.NotifyConfig{}, common.NewBusinessError(common.ErrCodeInvalidParam, "通知聚合等待时间必须在0-60秒之间")
+	}
+
 	return config.NotifyConfig{
-		Enabled:       req.Enabled,
-		URLs:          urls,
-		TitleTemplate: titleTemplate,
-		Template:      templateText,
-		CIURLTemplate: ciURLTemplate,
-		ConsoleURL:    consoleURL,
-		UserMap:       userMap,
-		Timeout:       time.Duration(timeoutSeconds) * time.Second,
+		Enabled:            req.Enabled,
+		URLs:               urls,
+		TitleTemplate:      titleTemplate,
+		Template:           templateText,
+		CIURLTemplate:      ciURLTemplate,
+		ConsoleURL:         consoleURL,
+		UserMap:            userMap,
+		Timeout:            time.Duration(timeoutSeconds) * time.Second,
+		BatchDelay:         time.Duration(batchDelaySeconds) * time.Second,
+		BatchDelayExplicit: true,
 	}, nil
 }
 

@@ -28,6 +28,8 @@ const (
 
 const defaultNotifyTitleTemplate = `{{if .ServiceName}}{{.ServiceName}} 更新{{else}}服务更新{{end}}{{if eq .Status "failed"}}失败{{else}}成功{{end}}`
 
+const batchNotifyServiceName = "服务汇总"
+
 const defaultNotifyTemplate = `📦 **项目**：{{if .ProjectUrl}}[{{.ServiceName}}]({{.ProjectUrl}}){{else}}{{.ServiceName}}{{end}}
 🔌 **端口**：{{.Port}}
 👤 **操作人**：{{if .CommitAuthor}}{{.CommitAuthor}}{{else}}-{{end}}
@@ -417,10 +419,14 @@ func checkNotifyResponse(channel NotifyChannel, body []byte) error {
 }
 
 func renderNotifyMessage(tmpl string, data NotifyData) (string, error) {
-	if strings.TrimSpace(tmpl) == "" {
-		if len(data.Services) > 1 {
-			return renderBatchNotifyMessage(data), nil
-		}
+	if len(data.Services) > 1 {
+		return renderBatchNotifyMessage(data), nil
+	}
+	tmpl = strings.TrimSpace(tmpl)
+	if tmpl == defaultNotifyTemplate {
+		tmpl = ""
+	}
+	if tmpl == "" {
 		tmpl = defaultNotifyTemplate
 	}
 
@@ -512,7 +518,7 @@ func prepareBatchNotifyData(data NotifyData) NotifyData {
 	data.ServiceCount = len(data.Services)
 	data.SuccessCount = succeeded
 	data.FailedCount = failed
-	data.ServiceName = fmt.Sprintf("%d 个项目", len(data.Services))
+	data.ServiceName = batchNotifyServiceName
 	data.Ref = commonBatchValue(data.Services, func(item NotifyData) string { return item.Ref })
 	data.Branch = commonBatchValue(data.Services, func(item NotifyData) string { return item.Branch })
 	data.CommitSha = commonBatchValue(data.Services, func(item NotifyData) string { return item.CommitSha })
@@ -548,7 +554,7 @@ func commonBatchValue(items []NotifyData, value func(NotifyData) string) string 
 // renderNotifyTitle 按配置的标题模板渲染通知标题，模板为空或渲染失败时使用默认标题
 func renderNotifyTitle(tmpl string, data NotifyData) string {
 	tmpl = strings.TrimSpace(tmpl)
-	if tmpl == "" && len(data.Services) > 1 {
+	if len(data.Services) > 1 && (tmpl == "" || tmpl == defaultNotifyTitleTemplate) {
 		return batchNotifyTitle(data)
 	}
 	if tmpl == "" {
