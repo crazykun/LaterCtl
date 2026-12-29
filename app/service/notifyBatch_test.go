@@ -77,11 +77,12 @@ func TestNotifyBatcherCombinesSamePushAndBot(t *testing.T) {
 	select {
 	case message := <-messages:
 		for _, want := range []string{
-			"2 个项目更新成功",
+			"www / www_91 更新成功",
 			"全部成功（2 个项目）",
-			"📦 **仓库**：[group/project]",
-			"✅ **www** · 成功",
-			"✅ **www_91** · 成功",
+			"> 📦 **www** · ✅ 成功",
+			"> 🔌 **端口**：80",
+			"> 📁 **部署目录**：/data/wwwroot/www",
+			"> 📦 **www_91** · ✅ 成功",
 			"📄 **变更内容**：修复发布问题",
 		} {
 			if !strings.Contains(message, want) {
@@ -129,6 +130,38 @@ func TestNotifyBatcherDoesNotMixPushesOrBots(t *testing.T) {
 	}
 }
 
+func TestRenderBatchNotifyTitleAndFooter(t *testing.T) {
+	items := []NotifyData{
+		testBatchNotifyData(1, "www", "abc123"),
+		testBatchNotifyData(2, "www_91", "abc123"),
+		testBatchNotifyData(3, "www_1102", "abc123"),
+		testBatchNotifyData(4, "www_extra", "abc123"),
+	}
+	data := prepareNotifyData(NotifyData{Services: items})
+	if title := batchNotifyTitle(data); title != "www / www_91 / www_1102 等 4 个项目更新成功" {
+		t.Fatalf("title = %q", title)
+	}
+	body, err := renderNotifyMessage("", data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(body, "> 📦 **www_extra** · ✅ 成功") {
+		t.Fatalf("fourth project missing from body:\n%s", body)
+	}
+	if got := strings.Count(body, "服务管理"); got != 1 {
+		t.Fatalf("console link count = %d, want 1:\n%s", got, body)
+	}
+	consoleIndex := strings.LastIndex(body, "🔗 **服务管理**")
+	operatorIndex := strings.LastIndex(body, "👤 **操作人**")
+	timeIndex := strings.LastIndex(body, "🕒 **时间**")
+	if consoleIndex < 0 || operatorIndex <= consoleIndex || timeIndex <= operatorIndex {
+		t.Fatalf("footer order should be console, operator, time:\n%s", body)
+	}
+	if strings.Contains(body, "> 🔗") {
+		t.Fatalf("project blocks must not repeat console links:\n%s", body)
+	}
+}
+
 func TestRenderBatchNotifyMessagePartialFailure(t *testing.T) {
 	items := []NotifyData{
 		testBatchNotifyData(1, "www", "abc123"),
@@ -139,11 +172,11 @@ func TestRenderBatchNotifyMessagePartialFailure(t *testing.T) {
 	items[1].Error = "重启失败"
 
 	data := prepareNotifyData(NotifyData{Services: items})
-	if title := renderNotifyTitle("", data); title != "2 个项目更新完成（1 成功，1 失败）" {
+	if title := renderNotifyTitle("", data); title != "www / www_91 更新失败（1 个失败）" {
 		t.Fatalf("title = %q", title)
 	}
 	customTitle := "【测试环境】 " + defaultNotifyTitleTemplate
-	if title := renderNotifyTitle(customTitle, data); title != "【测试环境】 服务汇总 更新失败" {
+	if title := renderNotifyTitle(customTitle, data); title != "【测试环境】 www / www_91 更新失败" {
 		t.Fatalf("custom title = %q", title)
 	}
 	body, err := renderNotifyMessage("旧的单项目正文 {{.ServiceName}}", data)
@@ -153,8 +186,8 @@ func TestRenderBatchNotifyMessagePartialFailure(t *testing.T) {
 	for _, want := range []string{
 		"❌ **发布状态**：1 个成功，1 个失败",
 		"各项目变更内容见下方项目明细",
-		"📄 变更内容：另一个变更",
-		"⚠️ 错误信息：重启失败",
+		"> 📄 **变更内容**：另一个变更",
+		"> ⚠️ **错误信息**：重启失败",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("body missing %q:\n%s", want, body)
