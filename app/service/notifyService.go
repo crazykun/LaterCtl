@@ -28,7 +28,7 @@ const (
 
 const defaultNotifyTitleTemplate = `{{if .ServiceName}}{{.ServiceName}} 更新{{else}}服务更新{{end}}{{if eq .Status "failed"}}失败{{else}}成功{{end}}`
 
-const batchNotifyServiceName = "服务汇总"
+const maxBatchTitleServices = 3
 
 const defaultNotifyTemplate = `📦 **项目**：{{if .ProjectUrl}}[{{.ServiceName}}]({{.ProjectUrl}}){{else}}{{.ServiceName}}{{end}}
 🔌 **端口**：{{.Port}}
@@ -518,7 +518,7 @@ func prepareBatchNotifyData(data NotifyData) NotifyData {
 	data.ServiceCount = len(data.Services)
 	data.SuccessCount = succeeded
 	data.FailedCount = failed
-	data.ServiceName = batchNotifyServiceName
+	data.ServiceName = batchNotifyServiceNames(data.Services)
 	data.Ref = commonBatchValue(data.Services, func(item NotifyData) string { return item.Ref })
 	data.Branch = commonBatchValue(data.Services, func(item NotifyData) string { return item.Branch })
 	data.CommitSha = commonBatchValue(data.Services, func(item NotifyData) string { return item.CommitSha })
@@ -575,41 +575,44 @@ func renderNotifyTitle(tmpl string, data NotifyData) string {
 	return title
 }
 
+func batchNotifyServiceNames(items []NotifyData) string {
+	names := make([]string, 0, maxBatchTitleServices)
+	for _, item := range items {
+		if len(names) >= maxBatchTitleServices {
+			break
+		}
+		if name := notifyDisplayValue(item.ServiceName); name != "" {
+			names = append(names, name)
+		}
+	}
+	if len(names) == 0 {
+		return "服务汇总"
+	}
+	return strings.Join(names, " / ")
+}
+
 func batchNotifyTitle(data NotifyData) string {
 	count := len(data.Services)
 	if count == 0 {
 		count = data.ServiceCount
 	}
-	switch {
-	case data.FailedCount == 0:
-		return fmt.Sprintf("%d 个项目更新成功", count)
-	case data.SuccessCount == 0:
-		return fmt.Sprintf("%d 个项目更新失败", count)
-	default:
-		return fmt.Sprintf("%d 个项目更新完成（%d 成功，%d 失败）", count, data.SuccessCount, data.FailedCount)
+	names := batchNotifyServiceNames(data.Services)
+	if count > maxBatchTitleServices {
+		names += fmt.Sprintf(" 等 %d 个项目", count)
 	}
+	separator := " "
+	if count > maxBatchTitleServices {
+		separator = ""
+	}
+	if data.FailedCount > 0 {
+		return fmt.Sprintf("%s%s更新失败（%d 个失败）", names, separator, data.FailedCount)
+	}
+	return names + separator + "更新成功"
 }
 
-// renderBatchNotifyMessage 同一次推送只展示一份公共信息，项目差异保留在明细中
+// renderBatchNotifyMessage 同一次推送只展示一份公共信息，各项目使用独立引用块
 func renderBatchNotifyMessage(data NotifyData) string {
 	var b strings.Builder
-	if data.ProjectPath != "" || data.ProjectUrl != "" {
-		name := data.ProjectPath
-		if name == "" {
-			name = data.ProjectUrl
-		}
-		b.WriteString("📦 **仓库**：")
-		if data.ProjectUrl != "" {
-			fmt.Fprintf(&b, "[%s](%s)", name, data.ProjectUrl)
-		} else {
-			b.WriteString(name)
-		}
-		b.WriteByte('\n')
-	}
-	if data.Branch != "" {
-		fmt.Fprintf(&b, "🌿 **分支**：%s\n", data.Branch)
-	}
-	fmt.Fprintf(&b, "👤 **操作人**：%s\n", notifyDisplayValue(data.CommitAuthor))
 	fmt.Fprintf(&b, "📄 **变更内容**：%s\n", notifyDisplayValue(data.ReleaseNotes))
 	if data.FailedCount > 0 {
 		fmt.Fprintf(&b, "❌ **发布状态**：%d 个成功，%d 个失败\n", data.SuccessCount, data.FailedCount)
@@ -621,24 +624,36 @@ func renderBatchNotifyMessage(data NotifyData) string {
 		if item.Status == "failed" {
 			statusIcon = "❌"
 		}
-		b.WriteString("\n---\n")
-		fmt.Fprintf(&b, "%s **%s** · %s\n", statusIcon, item.ServiceName, item.StatusText)
-		fmt.Fprintf(&b, "🔌 端口：%d ｜ 📁 `%s`\n", item.Port, notifyDisplayValue(item.Dir))
+		b.WriteString("\n")
+		fmt.Fprintf(&b, "> 📦 **%s** · %s %s\n", item.ServiceName, statusIcon, item.StatusText)
+		fmt.Fprintf(&b, "> 🔌 **端口**：%d\n", item.Port)
+		fmt.Fprintf(&b, "> 📁 **部署目录**：%s\n", notifyDisplayValue(item.Dir))
 		if data.ReleaseNotes != item.ReleaseNotes {
-			fmt.Fprintf(&b, "📄 变更内容：%s\n", notifyDisplayValue(item.ReleaseNotes))
+			fmt.Fprintf(&b, "> 📄 **变更内容**：%s\n", notifyDisplayValue(item.ReleaseNotes))
 		}
 		if data.CommitAuthor != item.CommitAuthor && item.CommitAuthor != "" {
-			fmt.Fprintf(&b, "👤 操作人：%s\n", item.CommitAuthor)
+			fmt.Fprintf(&b, "> 👤 **操作人**：%s\n", item.CommitAuthor)
 		}
 		if item.Error != "" {
-			fmt.Fprintf(&b, "⚠️ 错误信息：%s\n", item.Error)
-		}
-		if item.ConsoleUrl != "" {
-			fmt.Fprintf(&b, "🔗 [服务管理](%s)\n", item.ConsoleUrl)
+			fmt.Fprintf(&b, "> ⚠️ **错误信息**：%s\n", item.Error)
 		}
 	}
+	if consoleURL := batchConsoleURL(data.Services); consoleURL != "" {
+		fmt.Fprintf(&b, "\n🔗 **服务管理**：[打开控制台](%s)", consoleURL)
+	}
+	fmt.Fprintf(&b, "\n👤 **操作人**：%s", notifyDisplayValue(data.CommitAuthor))
 	fmt.Fprintf(&b, "\n🕒 **时间**：%s", data.Time)
 	return b.String()
+}
+
+// batchConsoleURL 汇总卡片只保留一个控制台入口，不携带单项目定位参数
+func batchConsoleURL(items []NotifyData) string {
+	for _, item := range items {
+		if item.ConsoleUrl != "" {
+			return buildServiceConsoleURL(item.ConsoleUrl, 0)
+		}
+	}
+	return ""
 }
 
 func notifyDisplayValue(value string) string {
