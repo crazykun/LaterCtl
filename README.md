@@ -93,6 +93,8 @@ flowchart LR
 
 Webhook 部署后异步发送，按 URL 自动识别渠道：**飞书 / Lark**（交互卡片，绿成功 / 红失败）、**钉钉**（Markdown ✅/❌）、**企业微信**（Markdown 颜色标题）。通知地址：服务自己的「通知 Webhook」优先，否则 `/settings` 默认机器人。
 
+**同一次 push 自动合并通知**：同一仓库、分支、commit 且发往同一机器人的多个服务，在最后一条结果到达后等待 3 秒静默期，合并为一张汇总卡片；公共的变更内容与操作人只显示一次，各项目保留发布状态、端口、目录、服务管理链接及错误信息。不同提交或不同机器人不会合并，单服务项目仍使用原通知格式。
+
 默认标题 `<服务名称> 更新成功 / 失败`，默认正文：
 
 | 字段 | 示例 |
@@ -114,6 +116,8 @@ Webhook 部署后异步发送，按 URL 自动识别渠道：**飞书 / Lark**�
 标题模板 / 消息模板支持 Go `text/template`，可在 `/settings` 自定义：
 
 `ServiceName`、`Port`、`Dir`、`ProjectUrl`、`ConsoleUrl`、`ProjectPath`、`ReleaseNotes`、`CommitAuthor`、`CommitSha`、`CommitShort`、`ServiceId`、`Ref`、`Branch`、`TaskId`、`TaskUrl`、`Action`、`ActionText`、`Status`、`StatusText`、`Updated`、`Error`、`Output`、`CommandOutput`、`Time`
+
+聚合通知额外提供 `ServiceCount`、`SuccessCount`、`FailedCount` 和 `Services`（项目列表，每项均支持上述项目字段），可用 `{{range .Services}}...{{end}}` 自定义逐项排版。自定义标题或正文模板会同时应用于单项目与聚合通知。
 
 </details>
 
