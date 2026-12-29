@@ -18,15 +18,27 @@ import (
 
 // NotifySettingsView 通知配置视图
 type NotifySettingsView struct {
-	Enabled           bool     `json:"enabled"`
-	URLs              []string `json:"urls"`
-	TitleTemplate     string   `json:"title_template"`
-	Template          string   `json:"template"`
-	CIURLTemplate     string   `json:"ci_url_template"`
-	ConsoleURL        string   `json:"console_url"`
-	UserMap           string   `json:"user_map"`
-	TimeoutSeconds    int      `json:"timeout_seconds"`
-	BatchDelaySeconds *float64 `json:"batch_delay_seconds"`
+	Enabled           bool                `json:"enabled"`
+	URLs              []string            `json:"urls"`
+	TitleTemplate     string              `json:"title_template"`
+	Template          string              `json:"template"`
+	FeishuTemplate    string              `json:"feishu_template"`
+	FeishuFields      FeishuFieldSettings `json:"feishu_fields"`
+	CIURLTemplate     string              `json:"ci_url_template"`
+	ConsoleURL        string              `json:"console_url"`
+	UserMap           string              `json:"user_map"`
+	TimeoutSeconds    int                 `json:"timeout_seconds"`
+	BatchDelaySeconds *float64            `json:"batch_delay_seconds"`
+}
+
+// FeishuFieldSettings 飞书卡片可选字段，nil 表示沿用默认显示
+type FeishuFieldSettings struct {
+	Repository *bool `json:"repository"`
+	Branch     *bool `json:"branch"`
+	Port       *bool `json:"port"`
+	Directory  *bool `json:"directory"`
+	Operator   *bool `json:"operator"`
+	Time       *bool `json:"time"`
 }
 
 // SettingsView 系统配置视图
@@ -84,15 +96,17 @@ type SaveDatabaseSettingsRequest struct {
 
 // SaveNotifySettingsRequest 保存通知配置请求
 type SaveNotifySettingsRequest struct {
-	Enabled           bool     `json:"enabled"`
-	URLs              []string `json:"urls"`
-	TitleTemplate     string   `json:"title_template"`
-	Template          string   `json:"template"`
-	CIURLTemplate     string   `json:"ci_url_template"`
-	ConsoleURL        string   `json:"console_url"`
-	UserMap           string   `json:"user_map"`
-	TimeoutSeconds    int      `json:"timeout_seconds"`
-	BatchDelaySeconds *float64 `json:"batch_delay_seconds"`
+	Enabled           bool                `json:"enabled"`
+	URLs              []string            `json:"urls"`
+	TitleTemplate     string              `json:"title_template"`
+	Template          string              `json:"template"`
+	FeishuTemplate    string              `json:"feishu_template"`
+	FeishuFields      FeishuFieldSettings `json:"feishu_fields"`
+	CIURLTemplate     string              `json:"ci_url_template"`
+	ConsoleURL        string              `json:"console_url"`
+	UserMap           string              `json:"user_map"`
+	TimeoutSeconds    int                 `json:"timeout_seconds"`
+	BatchDelaySeconds *float64            `json:"batch_delay_seconds"`
 }
 
 // SaveTemplatesRequest 保存启动脚本模板请求
@@ -165,6 +179,8 @@ func (s *SettingsService) Get() *SettingsView {
 			URLs:              urls,
 			TitleTemplate:     notifyTitleTemplate,
 			Template:          notifyTemplate,
+			FeishuTemplate:    cfg.Notify.FeishuTemplate,
+			FeishuFields:      feishuFieldSettings(cfg.Notify.FeishuFields),
 			CIURLTemplate:     cfg.Notify.CIURLTemplate,
 			ConsoleURL:        cfg.Notify.ConsoleURL,
 			UserMap:           cfg.Notify.UserMap,
@@ -433,6 +449,10 @@ func normalizeDefaultRepoURL(raw string) (string, error) {
 	return strings.TrimRight(u.String(), "/"), nil
 }
 
+func feishuFieldSettings(fields config.FeishuFields) FeishuFieldSettings {
+	return FeishuFieldSettings(fields)
+}
+
 func buildNotifyConfig(req *SaveNotifySettingsRequest) (config.NotifyConfig, error) {
 	urls := make([]string, 0, len(req.URLs))
 	seen := make(map[string]bool)
@@ -471,7 +491,13 @@ func buildNotifyConfig(req *SaveNotifySettingsRequest) (config.NotifyConfig, err
 	templateText := strings.TrimSpace(req.Template)
 	if templateText != "" {
 		if _, err := template.New("notify").Parse(templateText); err != nil {
-			return config.NotifyConfig{}, common.NewBusinessError(common.ErrCodeInvalidParam, "消息模板格式错误: "+err.Error())
+			return config.NotifyConfig{}, common.NewBusinessError(common.ErrCodeInvalidParam, "通用模板格式错误: "+err.Error())
+		}
+	}
+	feishuTemplate := strings.TrimSpace(req.FeishuTemplate)
+	if feishuTemplate != "" {
+		if _, err := template.New("feishu_template").Parse(feishuTemplate); err != nil {
+			return config.NotifyConfig{}, common.NewBusinessError(common.ErrCodeInvalidParam, "飞书模板格式错误: "+err.Error())
 		}
 	}
 
@@ -509,6 +535,8 @@ func buildNotifyConfig(req *SaveNotifySettingsRequest) (config.NotifyConfig, err
 		URLs:               urls,
 		TitleTemplate:      titleTemplate,
 		Template:           templateText,
+		FeishuTemplate:     feishuTemplate,
+		FeishuFields:       config.FeishuFields(req.FeishuFields),
 		CIURLTemplate:      ciURLTemplate,
 		ConsoleURL:         consoleURL,
 		UserMap:            userMap,

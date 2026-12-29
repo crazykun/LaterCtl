@@ -483,12 +483,18 @@ func TestNotifyServiceSendWithMention(t *testing.T) {
 			t.Errorf("decode: %v", err)
 		}
 		card, _ := body["card"].(map[string]interface{})
-		elements, _ := card["elements"].([]interface{})
-		first, _ := elements[0].(map[string]interface{})
-		textObj, _ := first["text"].(map[string]interface{})
-		text, _ := textObj["content"].(string)
-		if !strings.Contains(text, "zhangsan <at id=10001></at>") {
-			t.Errorf("飞书消息缺少@标签: %q", text)
+		cardBody, _ := card["body"].(map[string]interface{})
+		elements, _ := cardBody["elements"].([]interface{})
+		foundMention := false
+		for _, raw := range elements {
+			element, _ := raw.(map[string]interface{})
+			if text, _ := element["content"].(string); strings.Contains(text, "zhangsan <at id=10001></at>") {
+				foundMention = true
+			}
+		}
+		if !foundMention {
+			rawPayload, _ := json.Marshal(body)
+			t.Errorf("飞书消息缺少@标签: %s", rawPayload)
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"code":0,"msg":"success"}`))
