@@ -236,7 +236,7 @@ func (n *NotifyService) Send(ctx context.Context, data NotifyData, cfg *config.N
 		wg.Add(1)
 		go func(target string) {
 			defer wg.Done()
-			if sendErr := n.sendOne(ctx, target, title, body, failed, timeout, mention); sendErr != nil {
+			if sendErr := n.sendOne(ctx, target, data, title, body, failed, timeout, mention); sendErr != nil {
 				wrapped := fmt.Errorf("通知地址 %s 发送失败: %w", maskNotifyURL(target), sendErr)
 				log.Printf("%v", wrapped)
 				mu.Lock()
@@ -251,13 +251,16 @@ func (n *NotifyService) Send(ctx context.Context, data NotifyData, cfg *config.N
 }
 
 // sendOne 向单个机器人地址发送消息
-func (n *NotifyService) sendOne(ctx context.Context, rawURL, title, body string, failed bool, timeout time.Duration, mention *NotifyUserMention) error {
+func (n *NotifyService) sendOne(ctx context.Context, rawURL string, data NotifyData, title, body string, failed bool, timeout time.Duration, mention *NotifyUserMention) error {
 	channel, err := detectNotifyChannel(rawURL)
 	if err != nil {
 		return err
 	}
 
 	body = applyNotifyMention(body, mention, channel)
+	if channel == NotifyChannelFeishu && len(data.Services) > 1 {
+		return n.sendFeishuBatchCard(ctx, rawURL, data, title, body, timeout, mention)
+	}
 	payload, err := buildNotifyPayload(channel, title, truncateNotifyText(body, channel), failed)
 	if err != nil {
 		return err
@@ -265,8 +268,11 @@ func (n *NotifyService) sendOne(ctx context.Context, rawURL, title, body string,
 
 	reqCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+	return n.postNotifyPayload(reqCtx, rawURL, channel, payload)
+}
 
-	req, err := http.NewRequestWithContext(reqCtx, http.MethodPost, rawURL, bytes.NewReader(payload))
+func (n *NotifyService) postNotifyPayload(ctx context.Context, rawURL string, channel NotifyChannel, payload []byte) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, rawURL, bytes.NewReader(payload))
 	if err != nil {
 		return fmt.Errorf("创建请求失败: %w", err)
 	}
