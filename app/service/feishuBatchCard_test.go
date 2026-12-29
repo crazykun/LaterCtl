@@ -50,6 +50,9 @@ func TestBuildFeishuBatchCard(t *testing.T) {
 	var table map[string]interface{}
 	var buttons int
 	for _, element := range envelope.Card.Body.Elements {
+		if element["tag"] == "note" {
+			t.Fatal("card JSON 2.0 does not support the legacy note component")
+		}
 		switch element["tag"] {
 		case "table":
 			table = element
