@@ -68,12 +68,16 @@ func buildFeishuBatchCard(data NotifyData, title string, mention *NotifyUserMent
 		operator += " " + tag
 	}
 	footer := map[string]interface{}{
-		"tag": "note",
-		"elements": []interface{}{
-			map[string]interface{}{"tag": "lark_md", "content": "👤 " + operator + "　·　🕒 " + data.Time},
+		"tag": "div",
+		"text": map[string]interface{}{
+			"tag":        "plain_text",
+			"content":    "🕒 " + data.Time,
+			"text_size":  "notation",
+			"text_color": "grey",
 		},
+		"margin": "4px 0 0 0",
 	}
-	elements = append(elements, footer)
+	elements = append(elements, feishuMarkdown("👤 "+operator), footer)
 
 	return json.Marshal(map[string]interface{}{
 		"msg_type": "interactive",
