@@ -35,26 +35,12 @@ func TestNotifyBatcherCombinesSamePushAndBot(t *testing.T) {
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
-		var payload struct {
-			Card struct {
-				Header struct {
-					Title struct {
-						Content string `json:"content"`
-					} `json:"title"`
-				} `json:"header"`
-				Elements []struct {
-					Text struct {
-						Content string `json:"content"`
-					} `json:"text"`
-				} `json:"elements"`
-			} `json:"card"`
-		}
+		var payload map[string]interface{}
 		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
 			t.Errorf("decode notification: %v", err)
 		}
-		if len(payload.Card.Elements) > 0 {
-			messages <- payload.Card.Header.Title.Content + "\n" + payload.Card.Elements[0].Text.Content
-		}
+		raw, _ := json.Marshal(payload)
+		messages <- string(raw)
 		_, _ = w.Write([]byte(`{"code":0}`))
 	}))
 	defer server.Close()
@@ -78,12 +64,14 @@ func TestNotifyBatcherCombinesSamePushAndBot(t *testing.T) {
 	case message := <-messages:
 		for _, want := range []string{
 			"www / www_91 更新成功",
-			"全部成功（2 个项目）",
-			"> 📦 **www** · ✅ 成功",
-			"> 🔌 **端口**：80",
-			"> 📁 **部署目录**：/data/wwwroot/www",
-			"> 📦 **www_91** · ✅ 成功",
-			"📄 **变更内容**：修复发布问题",
+			"全部成功 · 2/2",
+			`"schema":"2.0"`,
+			`"tag":"table"`,
+			`"service":"**www**"`,
+			`"service":"**www_91**"`,
+			`"directory":"` + "`/data/wwwroot/www`" + `"`,
+			"修复发布问题",
+			"打开控制台",
 		} {
 			if !strings.Contains(message, want) {
 				t.Errorf("aggregate message missing %q:\n%s", want, message)
