@@ -117,7 +117,7 @@ Webhook 部署后异步发送，按 URL 自动识别渠道：**飞书 / Lark**�
 
 `ServiceName`、`Port`、`Dir`、`ProjectUrl`、`ConsoleUrl`、`ProjectPath`、`ReleaseNotes`、`CommitAuthor`、`CommitSha`、`CommitShort`、`ServiceId`、`Ref`、`Branch`、`TaskId`、`TaskUrl`、`Action`、`ActionText`、`Status`、`StatusText`、`Updated`、`Error`、`Output`、`CommandOutput`、`Time`
 
-聚合通知额外提供 `ServiceCount`、`SuccessCount`、`FailedCount` 和 `Services`（项目列表，每项均支持上述项目字段），可用 `{{range .Services}}...{{end}}` 自定义逐项排版。聚合正文使用专用汇总卡片，标题最多展示前三个项目名，各项目以 `>` 引用块分别展示名称、端口和部署目录，底部只保留一个服务管理入口，操作人和时间置底；自定义标题模板仍应用于聚合通知。单项目通知继续使用原有标题与正文模板。
+聚合通知额外提供 `ServiceCount`、`SuccessCount`、`FailedCount` 和 `Services`（项目列表，每项均支持上述项目字段），可用 `{{range .Services}}...{{end}}` 自定义逐项排版。飞书聚合通知使用 JSON 2.0 结构化卡片：双列仓库/分支信息、紧凑服务表格（名称/端口/状态/部署目录）、单个控制台按钮与灰字页脚，失败时展示错误摘要；接口不支持新组件时自动回退到兼容卡片。其他渠道保留引用块格式。标题最多展示前三个项目名，操作人和时间置底；自定义标题模板仍应用于聚合通知，单项目通知继续使用原有标题与正文模板。
 
 </details>
 
