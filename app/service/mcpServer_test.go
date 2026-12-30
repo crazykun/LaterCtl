@@ -239,3 +239,53 @@ func TestMCPErrorAndResultHelpers(t *testing.T) {
 		t.Error("mcpErrorResult should set IsError")
 	}
 }
+
+// 管理工具默认不暴露：tools/list 看不到，直接调用也被拒绝
+func TestMCPControlToolsHiddenByDefault(t *testing.T) {
+	tools := NewMCPTools(nil)
+	tools.controlEnabledFn = func() bool { return false }
+
+	for _, def := range tools.Definitions() {
+		if strings.HasPrefix(def.Name, "restart_") || strings.HasPrefix(def.Name, "start_") ||
+			strings.HasPrefix(def.Name, "stop_") || strings.HasPrefix(def.Name, "update_") ||
+			strings.HasPrefix(def.Name, "force_") {
+			t.Errorf("control tool %s must not be listed when allow_control is off", def.Name)
+		}
+	}
+	for _, name := range []string{"restart_service", "start_service", "stop_service", "update_service", "force_restart_service"} {
+		res := tools.Call(context.Background(), name, map[string]interface{}{"service": "1"})
+		if !res.IsError {
+			t.Errorf("Call(%s) must be rejected when allow_control is off", name)
+		}
+	}
+}
+
+// 开启后管理工具出现，且强杀（kill）始终不暴露
+func TestMCPControlToolsExposedWhenEnabled(t *testing.T) {
+	tools := NewMCPTools(nil)
+	tools.controlEnabledFn = func() bool { return true }
+
+	names := map[string]bool{}
+	for _, def := range tools.Definitions() {
+		names[def.Name] = true
+		if def.Description == "" || def.InputSchema["type"] != "object" {
+			t.Errorf("tool %s has incomplete definition", def.Name)
+		}
+	}
+	for _, want := range []string{"restart_service", "start_service", "stop_service", "update_service", "force_restart_service"} {
+		if !names[want] {
+			t.Errorf("control tool %s should be listed when enabled", want)
+		}
+	}
+	for _, banned := range []string{"kill_service", "force_kill_service", "delete_service"} {
+		if names[banned] {
+			t.Errorf("destructive tool %s must never be exposed", banned)
+		}
+	}
+	// 管理工具的说明必须要求 AI 先确认
+	for _, def := range tools.Definitions() {
+		if strings.HasSuffix(def.Name, "_service") && !strings.Contains(def.Description, "确认") {
+			t.Errorf("control tool %s should instruct the model to confirm first", def.Name)
+		}
+	}
+}

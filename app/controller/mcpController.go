@@ -127,6 +127,24 @@ func (m *McpController) Toggle(c *gin.Context) {
 	common.Success(c, gin.H{"enabled": settings.Enabled})
 }
 
+// SetAllowControl 开关「允许 AI 执行管理操作」：开启后 MCP 才会暴露重启 / 启动 / 停止 / 更新代码等工具
+func (m *McpController) SetAllowControl(c *gin.Context) {
+	var req struct {
+		AllowControl bool `json:"allow_control"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		common.Error(c, "参数错误: "+err.Error())
+		return
+	}
+	settings := service.GetMCPSettings(global.GetDefaultDb())
+	settings.AllowControl = req.AllowControl
+	if err := service.SaveMCPSettings(global.GetDefaultDb(), settings); err != nil {
+		common.HandleBusinessError(c, common.WrapError(common.ErrCodeDatabaseError, "保存 MCP 配置失败", err))
+		return
+	}
+	common.Success(c, gin.H{"allow_control": settings.AllowControl})
+}
+
 // SetRequireToken 开关「需要访问令牌」：开启后请求必须携带有效 Bearer 令牌
 func (m *McpController) SetRequireToken(c *gin.Context) {
 	var req struct {

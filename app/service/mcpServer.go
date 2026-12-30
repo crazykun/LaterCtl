@@ -31,7 +31,10 @@ type MCPSettings struct {
 	Enabled bool `json:"enabled"`
 	// RequireToken 是否要求 Bearer 令牌。内网共用场景默认关闭：MCP 启用后凭地址即可访问；
 	// 端点可能暴露到不可信网络时应开启
-	RequireToken bool   `json:"require_token"`
+	RequireToken bool `json:"require_token"`
+	// AllowControl 是否允许 AI 执行管理操作（重启 / 启动 / 停止 / 更新代码）。
+	// 默认关闭：开启后管理工具才会出现在 tools/list 中
+	AllowControl bool   `json:"allow_control"`
 	Token        string `json:"token"`
 }
 
@@ -62,6 +65,7 @@ func NewMCPServer(db *gorm.DB) *MCPServer {
 type MCPServerInfo struct {
 	Enabled      bool   `json:"enabled"`
 	RequireToken bool   `json:"require_token"`
+	AllowControl bool   `json:"allow_control"`
 	TokenSet     bool   `json:"token_set"`
 	TokenHint    string `json:"token_hint"`
 	Endpoint     string `json:"endpoint"`
@@ -103,6 +107,7 @@ func MCPServerInfoView(db *gorm.DB, endpoint string) MCPServerInfo {
 	return MCPServerInfo{
 		Enabled:      settings.Enabled,
 		RequireToken: settings.RequireToken,
+		AllowControl: settings.AllowControl,
 		TokenSet:     settings.Token != "",
 		TokenHint:    tokenHint(settings.Token),
 		Endpoint:     endpoint,
@@ -211,7 +216,7 @@ func (s *MCPServer) initializeResult(version string) map[string]interface{} {
 			"title":   "LaterCtl 服务管理",
 			"version": appVersion,
 		},
-		"instructions": "LaterCtl 服务管理 MCP。使用 list_services 获取服务 id/name，再用 list_service_logs 发现运行日志文件，read_service_log 读取日志尾部（支持 keyword 过滤）。get_service_status 查看服务状态与操作历史。search_service_code 在服务代码中全文搜索（正则），read_service_file 读取代码文件片段查看上下文。",
+		"instructions": "LaterCtl 服务管理 MCP。使用 list_services 获取服务 id/name，再用 list_service_logs 发现运行日志文件，read_service_log 读取日志尾部（支持 keyword 过滤）。get_service_status 查看服务状态与操作历史。search_service_code 在服务代码中全文搜索（正则），read_service_file 读取代码文件片段查看上下文。若提供了 restart_service / start_service / stop_service / update_service 等管理工具，它们会改变服务运行状态，调用前必须先向用户确认。",
 	}
 }
 

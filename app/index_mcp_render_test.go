@@ -42,6 +42,20 @@ func TestIndexPageRendersMCPButton(t *testing.T) {
 	if !strings.Contains(body, "mcp-feature-note") {
 		t.Error("MCP security boundary note missing from dialog")
 	}
+	// 管理操作开关及其接口调用必须存在；kill 不得作为 MCP 工具出现
+	for _, want := range []string{"mcp_allow_control_switch", "mcp/allow-control", "mcpSetAllowControl"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("MCP allow-control switch missing %s", want)
+		}
+	}
+	for _, tool := range []string{"restart_service", "start_service", "stop_service", "update_service", "force_restart_service"} {
+		if !strings.Contains(body, "<code>"+tool+"</code>") {
+			t.Errorf("MCP feature description should mention control tool %s", tool)
+		}
+	}
+	if strings.Contains(body, "<code>kill_service</code>") {
+		t.Error("kill must not be documented as an MCP tool")
+	}
 	// 弹窗按页签拆分为「接入配置」「功能说明」，避免单页过长
 	for _, want := range []string{`data-mcp-tab="setup"`, `data-mcp-tab="features"`, `data-mcp-panel="setup"`, `data-mcp-panel="features"`} {
 		if !strings.Contains(body, want) {

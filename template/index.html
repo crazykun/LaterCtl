@@ -1011,6 +1011,8 @@
             color: var(--muted);
             line-height: 1.7;
         }
+        .mcp-switch-danger { display: inline-flex; align-items: center; gap: 6px; color: #b45309; }
+        .mcp-feature-optional { margin-left: 6px; padding: 1px 6px; border-radius: 4px; background: #fef3c7; color: #b45309; font-size: 11px; font-weight: 500; }
         .mcp-feature-note {
             display: flex;
             gap: 8px;
@@ -1413,7 +1415,7 @@
 
         // ---------- MCP ----------
         // 令牌只在生成时返回一次完整值；之后只显示前后缀提示，需要完整值请重新生成
-        var mcpState = { enabled: false, requireToken: false, tokenSet: false, tokenHint: '', endpoint: '', fullToken: '' };
+        var mcpState = { enabled: false, requireToken: false, allowControl: false, tokenSet: false, tokenHint: '', endpoint: '', fullToken: '' };
 
         function mcpClientConfig() {
             // Claude / Cursor / Cherry Studio 等通用的 Streamable HTTP 配置格式
@@ -1481,9 +1483,19 @@
             $('#mcp_status_badge').html(mcpState.enabled
                 ? '<span style="color:#059669;">● 已启用</span>'
                 : '<span style="color:#94a3b8;">● 未启用</span>');
-            $('#mcp_access_desc').html(mcpState.requireToken
+            var access = mcpState.requireToken
                 ? '已开启令牌校验：客户端请求必须携带有效的 Bearer 令牌，令牌保存在数据库配置中。'
-                : '未开启令牌校验：MCP 启用后，能访问到本服务地址的客户端均可调用。适用于公司内网共用场景；若服务地址会暴露到不可信网络，建议开启。');
+                : '未开启令牌校验：MCP 启用后，能访问到本服务地址的客户端均可调用。适用于公司内网共用场景；若服务地址会暴露到不可信网络，建议开启。';
+            if (mcpState.allowControl) {
+                access += ' <b style="color:#b45309;">已允许 AI 重启 / 启动 / 停止服务及更新代码</b>，接入的客户端均可执行这些操作。';
+            } else {
+                access += ' AI 目前只能查询状态与日志、检索代码，不能改变服务运行状态。';
+            }
+            $('#mcp_access_desc').html(access);
+            // 功能说明开头按开关状态说明能力边界
+            $('#mcp_feature_desc').html(mcpState.allowControl
+                ? '接入后，AI 助手可以通过以下工具查看服务状态、排查日志、检索代码，并在你确认后执行重启 / 启动 / 停止 / 更新代码等管理操作。'
+                : '接入后，AI 助手可以通过以下工具查看服务状态、排查日志、检索代码。当前所有工具均为只读，不会启动、停止或修改任何服务；如需让 AI 执行管理操作，请开启上方「允许 AI 执行管理操作」。');
         }
 
         function mcpGenerateToken() {
@@ -1566,12 +1578,53 @@
             });
         }
 
+        // 开关「允许 AI 执行管理操作」：开启后 MCP 才暴露重启 / 启动 / 停止 / 更新代码工具
+        function mcpSetAllowControl(allow) {
+            var go = function () {
+                var load = layer.load(2);
+                $.ajax({
+                    url: base_url + 'mcp/allow-control',
+                    type: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify({ allow_control: allow }),
+                    dataType: 'json',
+                    success: function (r) {
+                        if (!r || r.code !== 0) {
+                            layer.msg((r && r.msg) || '操作失败');
+                            return;
+                        }
+                        mcpState.allowControl = !!r.data.allow_control;
+                        mcpRenderConfig();
+                        layer.msg(mcpState.allowControl ? '已允许 AI 执行管理操作' : '已禁止 AI 执行管理操作');
+                    },
+                    error: function () { layer.msg('操作失败'); },
+                    complete: function () {
+                        layer.close(load);
+                        $('#mcp_allow_control_switch').prop('checked', mcpState.allowControl)
+                            .next('.layui-form-switch').toggleClass('layui-form-onswitch', mcpState.allowControl);
+                    }
+                });
+            };
+            if (allow) {
+                layer.confirm('开启后，接入 MCP 的 AI 助手可以重启、启动、停止服务并更新代码，操作会立即生效。<br>确定开启吗？', { icon: 0, title: '允许 AI 执行管理操作' }, function (idx) {
+                    layer.close(idx);
+                    go();
+                }, function () {
+                    $('#mcp_allow_control_switch').prop('checked', false)
+                        .next('.layui-form-switch').removeClass('layui-form-onswitch');
+                });
+            } else {
+                go();
+            }
+        }
+
         function openMcpDialog() {
             var html = '<div class="mcp-dialog" lay-filter="mcp-dialog">' +
                 // 访问控制常驻顶部：两个页签都需要
                 '<div class="mcp-section">' +
                 '<div class="mcp-section-title"><span>访问控制</span>' +
                 '<div style="display:flex;align-items:center;gap:16px;font-size:12px;font-weight:400;color:var(--text-secondary);">' +
+                '<span class="mcp-switch-danger">允许 AI 执行管理操作<input type="checkbox" id="mcp_allow_control_switch" name="mcp_allow_control" lay-skin="switch" lay-filter="mcp_allow_control"' + (mcpState.allowControl ? ' checked' : '') + '></span>' +
                 '<span style="display:inline-flex;align-items:center;gap:6px;">需要访问令牌<input type="checkbox" id="mcp_require_token_switch" name="mcp_require_token" lay-skin="switch" lay-filter="mcp_require_token"' + (mcpState.requireToken ? ' checked' : '') + '></span>' +
                 '<span style="display:inline-flex;align-items:center;gap:6px;">启用 MCP<input type="checkbox" id="mcp_enabled_switch" name="mcp_enabled" lay-skin="switch" lay-filter="mcp_enabled"' + (mcpState.enabled ? ' checked' : '') + '></span>' +
                 '</div>' +
@@ -1605,7 +1658,7 @@
                 // 功能说明
                 '<div class="mcp-tab-panel" data-mcp-panel="features">' +
                 '<div class="mcp-section">' +
-                '<div class="mcp-desc" style="margin-bottom:0;">接入后，AI 助手可以通过以下工具查看本机服务的运行状态、排查日志、检索代码。所有工具均为只读，不会启动、停止或修改任何服务。</div>' +
+                '<div class="mcp-desc" style="margin-bottom:0;" id="mcp_feature_desc">接入后，AI 助手可以通过以下工具查看本机服务的运行状态、排查日志、检索代码。</div>' +
                 '<div class="mcp-feature-group">' +
                 '<div class="mcp-feature-group-title">📊 服务状态</div>' +
                 '<div class="mcp-feature"><code>list_services</code><span>列出全部服务：id、名称、端口、运行状态、目录。调用其他工具前先用它确认服务的 id 或 name。</span></div>' +
@@ -1622,6 +1675,15 @@
                 '<div class="mcp-feature"><code>search_service_code</code><span>在服务代码目录内全文搜索（支持正则，默认忽略大小写），返回文件、行号与匹配内容。</span></div>' +
                 '<div class="mcp-feature"><code>read_service_file</code><span>读取代码文件的指定片段（带行号），用于查看搜索结果的完整上下文。</span></div>' +
                 '<div class="mcp-feature-example">示例：「demo-app 里哪个文件处理短信发送」「找一下 order 服务的回调入口」</div>' +
+                '</div>' +
+                '<div class="mcp-feature-group">' +
+                '<div class="mcp-feature-group-title">⚙️ 管理操作 <span class="mcp-feature-optional">需开启「允许 AI 执行管理操作」</span></div>' +
+                '<div class="mcp-feature"><code>restart_service</code><span>重启服务（未运行时直接启动）。</span></div>' +
+                '<div class="mcp-feature"><code>start_service</code><span>启动已停止的服务。</span></div>' +
+                '<div class="mcp-feature"><code>stop_service</code><span>停止正在运行的服务。</span></div>' +
+                '<div class="mcp-feature"><code>update_service</code><span>拉取最新代码（<code>git pull --ff-only</code>），并按服务配置决定是否重启，用于发布。</span></div>' +
+                '<div class="mcp-feature"><code>force_restart_service</code><span>强制重启：直接终止进程后重新启动，仅在常规重启失败时使用。</span></div>' +
+                '<div class="mcp-feature-example">示例：「重启一下 zhwapp_9507」「把 zhw_activity 更新到最新代码」。默认关闭，需在上方「访问控制」中开启。开启后 AI 在执行前会先向你确认。不包含强杀（kill）与删除操作。</div>' +
                 '</div>' +
                 '<div class="mcp-feature-note">' +
                 '<i class="layui-icon layui-icon-tips"></i>' +
@@ -1683,6 +1745,7 @@
                     if (r && r.code === 0 && r.data) {
                         mcpState.enabled = !!r.data.enabled;
                         mcpState.requireToken = !!r.data.require_token;
+                        mcpState.allowControl = !!r.data.allow_control;
                         mcpState.tokenSet = !!r.data.token_set;
                         mcpState.tokenHint = r.data.token_hint || '';
                         mcpState.endpoint = r.data.endpoint || '';
@@ -2307,6 +2370,9 @@
             });
             layui.form.on('switch(mcp_require_token)', function (data) {
                 mcpSetRequireToken(data.elem.checked);
+            });
+            layui.form.on('switch(mcp_allow_control)', function (data) {
+                mcpSetAllowControl(data.elem.checked);
             });
 
             loadServiceTemplates();

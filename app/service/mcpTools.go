@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"later_ctl/app/model"
 	"later_ctl/pkg/utils"
@@ -12,12 +13,15 @@ import (
 	"gorm.io/gorm"
 )
 
-// MCP 只读工具：列出服务、查看状态、发现并读取各服务的运行日志。
-// 所有工具按 service_id 或 service name 定位服务，日志文件只接受发现结果中的相对路径。
+// MCP 工具：默认提供只读工具（服务状态、日志、代码检索）；
+// 开启「允许 AI 执行管理操作」后额外暴露重启 / 启动 / 停止 / 更新代码等管理工具。
+// 所有工具按 service id 或 service name 定位服务，文件参数只接受发现结果中的相对路径。
 
 // MCPTools 封装 MCP 工具的数据库依赖
 type MCPTools struct {
 	db *gorm.DB
+	// controlEnabledFn 读取管理操作开关，测试中可替换
+	controlEnabledFn func() bool
 }
 
 // NewMCPTools 创建工具集合
@@ -30,8 +34,30 @@ func (t *MCPTools) service() *ServiceService {
 	return NewServiceService(t.db)
 }
 
-// Definitions 返回工具定义列表（tools/list）
+// commands 按需创建 CommandService；管理操作会写操作日志并串行执行
+func (t *MCPTools) commands() *CommandService {
+	return NewCommandService(t.db)
+}
+
+// controlEnabled 管理操作开关：读取数据库配置，读取失败按关闭处理
+func (t *MCPTools) controlEnabled() bool {
+	if t.controlEnabledFn != nil {
+		return t.controlEnabledFn()
+	}
+	return GetMCPSettings(t.db).AllowControl
+}
+
+// Definitions 返回工具定义列表（tools/list）。管理工具仅在开启「允许 AI 执行管理操作」时出现
 func (t *MCPTools) Definitions() []MCPToolDefinition {
+	defs := t.readOnlyDefinitions()
+	if t.controlEnabled() {
+		defs = append(defs, t.controlDefinitions()...)
+	}
+	return defs
+}
+
+// readOnlyDefinitions 只读工具：始终可用
+func (t *MCPTools) readOnlyDefinitions() []MCPToolDefinition {
 	return []MCPToolDefinition{
 		{
 			Name:        "list_services",
@@ -111,6 +137,64 @@ func (t *MCPTools) Definitions() []MCPToolDefinition {
 				"required": []string{"service", "file"},
 			},
 			Handler: t.readServiceFile,
+		},
+	}
+}
+
+// controlDefinitions 管理工具：会改变服务运行状态，仅在开启「允许 AI 执行管理操作」时暴露。
+// 不包含强杀（kill）——这是人工排障的兜底手段，不应由 AI 决定。
+func (t *MCPTools) controlDefinitions() []MCPToolDefinition {
+	const confirmHint = "执行前必须先向用户确认，得到明确同意后再调用。"
+	return []MCPToolDefinition{
+		{
+			Name:        "restart_service",
+			Description: "重启服务（未运行时直接启动）。会中断该服务正在处理的请求。" + confirmHint,
+			InputSchema: map[string]interface{}{
+				"type":       "object",
+				"properties": map[string]interface{}{"service": serviceRefSchema()},
+				"required":   []string{"service"},
+			},
+			Handler: t.restartService,
+		},
+		{
+			Name:        "start_service",
+			Description: "启动已停止的服务。" + confirmHint,
+			InputSchema: map[string]interface{}{
+				"type":       "object",
+				"properties": map[string]interface{}{"service": serviceRefSchema()},
+				"required":   []string{"service"},
+			},
+			Handler: t.startService,
+		},
+		{
+			Name:        "stop_service",
+			Description: "停止正在运行的服务。停止后该服务将无法响应请求，直到重新启动。" + confirmHint,
+			InputSchema: map[string]interface{}{
+				"type":       "object",
+				"properties": map[string]interface{}{"service": serviceRefSchema()},
+				"required":   []string{"service"},
+			},
+			Handler: t.stopService,
+		},
+		{
+			Name:        "update_service",
+			Description: "更新服务代码（git pull --ff-only），并按服务配置决定是否重启。适合「拉取最新代码并重启」的发布流程。" + confirmHint,
+			InputSchema: map[string]interface{}{
+				"type":       "object",
+				"properties": map[string]interface{}{"service": serviceRefSchema()},
+				"required":   []string{"service"},
+			},
+			Handler: t.updateService,
+		},
+		{
+			Name:        "force_restart_service",
+			Description: "强制重启服务：直接终止进程后重新启动，不执行服务自身的停止命令。仅在常规重启失败时使用。" + confirmHint,
+			InputSchema: map[string]interface{}{
+				"type":       "object",
+				"properties": map[string]interface{}{"service": serviceRefSchema()},
+				"required":   []string{"service"},
+			},
+			Handler: t.forceRestartService,
 		},
 	}
 }
@@ -324,6 +408,72 @@ func (t *MCPTools) readServiceFile(args map[string]interface{}) *MCPToolResult {
 // boolSchema 布尔参数的 JSON Schema
 func boolSchema(desc string) map[string]interface{} {
 	return map[string]interface{}{"type": "boolean", "description": desc}
+}
+
+// runControl 执行管理操作的通用流程：定位服务 → 调用 CommandService（内部已记录操作日志并串行执行）→ 格式化输出
+func (t *MCPTools) runControl(args map[string]interface{}, action string,
+	op func(ctx context.Context, id int64) (string, error)) *MCPToolResult {
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+
+	svc, err := t.locateService(ctx, serviceArg(args))
+	if err != nil {
+		return mcpErrorResult(err.Error())
+	}
+	start := time.Now()
+	output, err := op(ctx, svc.Id)
+	output = strings.TrimSpace(redactLogLine(output))
+	elapsed := time.Since(start).Round(time.Millisecond)
+
+	if err != nil {
+		var sb strings.Builder
+		fmt.Fprintf(&sb, "服务 %s（id=%d）%s失败：%v", svc.Name, svc.Id, action, err)
+		if output != "" {
+			sb.WriteString("\n\n输出：\n")
+			sb.WriteString(output)
+		}
+		return mcpErrorResult(sb.String())
+	}
+
+	running, _ := utils.IsPortInUse(strconv.FormatInt(svc.Port, 10))
+	status := "stopped"
+	if running {
+		status = "running"
+	}
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "服务 %s（id=%d，端口 %d）%s成功，当前状态 %s，耗时 %s。", svc.Name, svc.Id, svc.Port, action, status, elapsed)
+	if output != "" {
+		sb.WriteString("\n\n输出：\n")
+		sb.WriteString(output)
+	}
+	// 操作后状态与预期不一致时提醒模型复查
+	if action == "启动" && !running {
+		sb.WriteString("\n\n注意：服务可能仍在启动中，可用 get_service_status 复查。")
+	}
+	if action == "停止" && running {
+		sb.WriteString("\n\n注意：端口仍被占用，服务可能未完全停止，可用 get_service_status 复查。")
+	}
+	return mcpText(sb.String())
+}
+
+func (t *MCPTools) restartService(args map[string]interface{}) *MCPToolResult {
+	return t.runControl(args, "重启", t.commands().RestartService)
+}
+
+func (t *MCPTools) startService(args map[string]interface{}) *MCPToolResult {
+	return t.runControl(args, "启动", t.commands().StartService)
+}
+
+func (t *MCPTools) stopService(args map[string]interface{}) *MCPToolResult {
+	return t.runControl(args, "停止", t.commands().StopService)
+}
+
+func (t *MCPTools) updateService(args map[string]interface{}) *MCPToolResult {
+	return t.runControl(args, "更新代码", t.commands().UpdateCode)
+}
+
+func (t *MCPTools) forceRestartService(args map[string]interface{}) *MCPToolResult {
+	return t.runControl(args, "强制重启", t.commands().ForceRestartService)
 }
 
 // serviceRefSchema service 参数的 JSON Schema：接受 id 或 name
