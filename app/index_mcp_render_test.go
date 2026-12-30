@@ -33,4 +33,13 @@ func TestIndexPageRendersMCPButton(t *testing.T) {
 	if !strings.Contains(body, "function openMcpDialog") || !strings.Contains(body, "mcpClientConfig") {
 		t.Error("MCP dialog script missing from index page")
 	}
+	// 弹窗内的功能说明应列出全部工具
+	for _, tool := range []string{"list_services", "get_service_status", "list_service_logs", "read_service_log", "search_service_code", "read_service_file"} {
+		if !strings.Contains(body, "<code>"+tool+"</code>") {
+			t.Errorf("MCP feature description should mention tool %s", tool)
+		}
+	}
+	if !strings.Contains(body, "mcp-feature-note") {
+		t.Error("MCP security boundary note missing from dialog")
+	}
 }

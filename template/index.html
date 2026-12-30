@@ -963,6 +963,75 @@
         }
         .mcp-tools { margin-top: 12px; font-size: 12px; color: var(--text-secondary); line-height: 1.9; }
         .mcp-tools code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--primary-dark); }
+        /* MCP 功能说明 */
+        .mcp-feature-group {
+            margin-top: 12px;
+            padding: 12px 14px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            background: #f8fafc;
+        }
+        .mcp-feature-group-title {
+            font-size: 12.5px;
+            font-weight: 700;
+            color: var(--text);
+            margin-bottom: 8px;
+        }
+        .mcp-feature {
+            display: flex;
+            gap: 10px;
+            align-items: flex-start;
+            font-size: 12px;
+            line-height: 1.7;
+            color: var(--text-secondary);
+        }
+        .mcp-feature + .mcp-feature { margin-top: 6px; }
+        .mcp-feature code {
+            flex: 0 0 auto;
+            padding: 1px 7px;
+            border-radius: 4px;
+            background: #ecfdf5;
+            border: 1px solid #a7f3d0;
+            color: var(--primary-dark);
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 11.5px;
+            white-space: nowrap;
+        }
+        .mcp-feature span code {
+            padding: 0 4px;
+            background: #f1f5f9;
+            border: none;
+            color: var(--primary-dark);
+        }
+        .mcp-feature-example {
+            margin-top: 8px;
+            padding-left: 10px;
+            border-left: 2px solid #a7f3d0;
+            font-size: 12px;
+            color: var(--muted);
+            line-height: 1.7;
+        }
+        .mcp-feature-note {
+            display: flex;
+            gap: 8px;
+            align-items: flex-start;
+            margin-top: 12px;
+            padding: 10px 12px;
+            border-radius: 8px;
+            background: #f0f9ff;
+            border: 1px solid #bae6fd;
+            color: #075985;
+            font-size: 12px;
+            line-height: 1.7;
+        }
+        .mcp-feature-note .layui-icon { flex: 0 0 auto; margin-top: 3px; color: #0284c7; }
+        .mcp-feature-note code {
+            padding: 0 4px;
+            border-radius: 3px;
+            background: rgba(255, 255, 255, .7);
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 11.5px;
+        }
         .mcp-steps { margin: 10px 0 0; padding-left: 18px; font-size: 12px; color: var(--text-secondary); line-height: 1.9; }
         .mcp-steps li + li { margin-top: 2px; }
         .server-info-title {
@@ -1485,8 +1554,31 @@
                 '<div id="mcp_config_area"></div>' +
                 '</div>' +
                 '<div class="mcp-endpoint"><span>服务端点</span><code id="mcp_endpoint_text"></code></div>' +
-                '<div class="mcp-tools">提供的工具：<code>list_services</code> 服务列表 · <code>get_service_status</code> 状态与操作历史 · <code>list_service_logs</code> 发现日志文件 · <code>read_service_log</code> 读取日志（支持关键字过滤） · <code>search_service_code</code> 全文检索代码 · <code>read_service_file</code> 读取代码文件</div>' +
-                '<div class="mcp-desc" style="margin:10px 0 0;">代码检索不会读取 <code>.env</code>、密钥证书等敏感文件，也会跳过 <code>vendor</code>、<code>node_modules</code> 等依赖目录。</div>' +
+                '</div>' +
+                '<div class="mcp-section">' +
+                '<div class="mcp-section-title"><span>功能说明</span></div>' +
+                '<div class="mcp-desc">接入后，AI 助手可以通过以下工具查看本机服务的运行状态、排查日志、检索代码。所有工具均为只读，不会启动、停止或修改任何服务。</div>' +
+                '<div class="mcp-feature-group">' +
+                '<div class="mcp-feature-group-title">📊 服务状态</div>' +
+                '<div class="mcp-feature"><code>list_services</code><span>列出全部服务：id、名称、端口、运行状态、目录。调用其他工具前先用它确认服务的 id 或 name。</span></div>' +
+                '<div class="mcp-feature"><code>get_service_status</code><span>查看单个服务的运行状态与最近操作记录（启动 / 停止 / 重启 / 更新等操作历史，非运行日志）。</span></div>' +
+                '</div>' +
+                '<div class="mcp-feature-group">' +
+                '<div class="mcp-feature-group-title">📜 运行日志</div>' +
+                '<div class="mcp-feature"><code>list_service_logs</code><span>自动扫描服务目录，发现运行日志文件（<code>log</code> / <code>logs</code> 目录、<code>*.log</code>、轮转文件等），返回路径、大小与修改时间。</span></div>' +
+                '<div class="mcp-feature"><code>read_service_log</code><span>读取日志尾部内容，默认最后 200 行，最多 2000 行；支持 <code>keyword</code> 关键字过滤，便于在海量日志中定位报错。</span></div>' +
+                '<div class="mcp-feature-example">示例：「查看 demo-app 最近的错误日志」「demo-app 日志里搜 timeout」</div>' +
+                '</div>' +
+                '<div class="mcp-feature-group">' +
+                '<div class="mcp-feature-group-title">🔍 代码检索</div>' +
+                '<div class="mcp-feature"><code>search_service_code</code><span>在服务代码目录内全文搜索（支持正则，默认忽略大小写），返回文件、行号与匹配内容。</span></div>' +
+                '<div class="mcp-feature"><code>read_service_file</code><span>读取代码文件的指定片段（带行号），用于查看搜索结果的完整上下文。</span></div>' +
+                '<div class="mcp-feature-example">示例：「demo-app 里哪个文件处理短信发送」「找一下 order 服务的回调入口」</div>' +
+                '</div>' +
+                '<div class="mcp-feature-note">' +
+                '<i class="layui-icon layui-icon-tips"></i>' +
+                '<span>安全边界：不会读取 <code>.env</code>、<code>*.pem</code>、<code>*.key</code> 等敏感文件及 <code>dev.yml</code> 等运行时配置；跳过 <code>vendor</code>、<code>node_modules</code>、<code>.git</code> 等目录；日志与代码中的密码、令牌等字段会自动脱敏后再返回。</span>' +
+                '</div>' +
                 '</div>' +
                 '<div class="mcp-section">' +
                 '<div class="mcp-section-title"><span>使用步骤</span></div>' +
@@ -1500,8 +1592,8 @@
             layer.open({
                 type: 1,
                 title: 'MCP 服务',
-                area: ['720px', 'auto'],
-                maxHeight: 640,
+                area: ['760px', 'auto'],
+                maxHeight: 720,
                 content: html,
                 success: function (layero) {
                     // 后端未配置服务地址时，用浏览器当前访问地址兜底
