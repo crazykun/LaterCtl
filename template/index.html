@@ -1032,8 +1032,40 @@
             font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
             font-size: 11.5px;
         }
-        .mcp-steps { margin: 10px 0 0; padding-left: 18px; font-size: 12px; color: var(--text-secondary); line-height: 1.9; }
-        .mcp-steps li + li { margin-top: 2px; }
+        .mcp-steps { margin: 0; padding-left: 18px; font-size: 12.5px; color: var(--text-secondary); line-height: 1.9; }
+        .mcp-steps li + li { margin-top: 4px; }
+        .mcp-steps code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--primary-dark); }
+        .mcp-sub-title { margin: 14px 0 6px; font-size: 13px; font-weight: 700; color: var(--text); }
+        /* MCP 弹窗页签：与 /settings 页签同一视觉 */
+        .mcp-tabs {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            margin-bottom: 14px;
+            padding: 0 4px;
+            border-bottom: 1px solid var(--border);
+        }
+        .mcp-tabs .tab-btn {
+            appearance: none;
+            -webkit-appearance: none;
+            border: none;
+            background: transparent;
+            padding: 9px 14px;
+            margin-bottom: -1px;
+            font-size: 13.5px;
+            color: var(--muted);
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            border-bottom: 2px solid transparent;
+            border-radius: 8px 8px 0 0;
+            transition: color .15s, background .15s, border-color .15s;
+        }
+        .mcp-tabs .tab-btn:hover { color: var(--text); background: #f8fafc; }
+        .mcp-tabs .tab-btn.active { color: var(--primary-dark); border-bottom-color: var(--primary); font-weight: 600; }
+        .mcp-tab-panel { display: none; }
+        .mcp-tab-panel.active { display: block; }
         .server-info-title {
             font-size: 13px;
             font-weight: 700;
@@ -1536,6 +1568,7 @@
 
         function openMcpDialog() {
             var html = '<div class="mcp-dialog" lay-filter="mcp-dialog">' +
+                // 访问控制常驻顶部：两个页签都需要
                 '<div class="mcp-section">' +
                 '<div class="mcp-section-title"><span>访问控制</span>' +
                 '<div style="display:flex;align-items:center;gap:16px;font-size:12px;font-weight:400;color:var(--text-secondary);">' +
@@ -1543,21 +1576,36 @@
                 '<span style="display:inline-flex;align-items:center;gap:6px;">启用 MCP<input type="checkbox" id="mcp_enabled_switch" name="mcp_enabled" lay-skin="switch" lay-filter="mcp_enabled"' + (mcpState.enabled ? ' checked' : '') + '></span>' +
                 '</div>' +
                 '</div>' +
-                '<div class="mcp-desc" id="mcp_access_desc"></div>' +
+                '<div class="mcp-desc" id="mcp_access_desc" style="margin-bottom:0;"></div>' +
                 '<div id="mcp_token_area"></div>' +
                 '</div>' +
+                // 页签：接入配置 / 功能说明
+                '<div class="mcp-tabs">' +
+                '<button type="button" class="tab-btn active" data-mcp-tab="setup"><i class="layui-icon layui-icon-link"></i>接入配置</button>' +
+                '<button type="button" class="tab-btn" data-mcp-tab="features"><i class="layui-icon layui-icon-list"></i>功能说明</button>' +
+                '</div>' +
+                // 接入配置
+                '<div class="mcp-tab-panel active" data-mcp-panel="setup">' +
                 '<div class="mcp-section">' +
                 '<div class="mcp-section-title"><span>客户端 JSON 配置</span><span id="mcp_status_badge"></span></div>' +
-                '<div class="mcp-desc">在 Claude Code、Cursor、Cherry Studio 等 MCP 客户端中导入以下配置，即可让 AI 助手查询服务状态与运行日志。</div>' +
+                '<div class="mcp-desc">在 Claude Code、Cursor、Cherry Studio 等 MCP 客户端中导入以下配置，即可让 AI 助手查看服务状态、排查日志、检索代码。</div>' +
                 '<div class="mcp-code-wrap">' +
                 '<div class="mcp-code-actions"><button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="mcp_copy_cfg_btn"><i class="layui-icon layui-icon-file"></i>复制配置</button></div>' +
                 '<div id="mcp_config_area"></div>' +
                 '</div>' +
                 '<div class="mcp-endpoint"><span>服务端点</span><code id="mcp_endpoint_text"></code></div>' +
+                '<div class="mcp-sub-title">使用步骤</div>' +
+                '<ol class="mcp-steps" id="mcp_steps">' +
+                '<li>打开上方「启用 MCP」</li>' +
+                '<li>复制上方 JSON 配置，粘贴到客户端的 MCP 配置文件中（如 Claude Code 的 <code>claude mcp add</code> 或 <code>.mcp.json</code>）</li>' +
+                '<li>在客户端中让 AI 调用工具，例如「查看 demo-app 服务最近的错误日志」。能做什么详见「功能说明」</li>' +
+                '</ol>' +
                 '</div>' +
+                '</div>' +
+                // 功能说明
+                '<div class="mcp-tab-panel" data-mcp-panel="features">' +
                 '<div class="mcp-section">' +
-                '<div class="mcp-section-title"><span>功能说明</span></div>' +
-                '<div class="mcp-desc">接入后，AI 助手可以通过以下工具查看本机服务的运行状态、排查日志、检索代码。所有工具均为只读，不会启动、停止或修改任何服务。</div>' +
+                '<div class="mcp-desc" style="margin-bottom:0;">接入后，AI 助手可以通过以下工具查看本机服务的运行状态、排查日志、检索代码。所有工具均为只读，不会启动、停止或修改任何服务。</div>' +
                 '<div class="mcp-feature-group">' +
                 '<div class="mcp-feature-group-title">📊 服务状态</div>' +
                 '<div class="mcp-feature"><code>list_services</code><span>列出全部服务：id、名称、端口、运行状态、目录。调用其他工具前先用它确认服务的 id 或 name。</span></div>' +
@@ -1580,20 +1628,13 @@
                 '<span>安全边界：不会读取 <code>.env</code>、<code>*.pem</code>、<code>*.key</code> 等敏感文件及 <code>dev.yml</code> 等运行时配置；跳过 <code>vendor</code>、<code>node_modules</code>、<code>.git</code> 等目录；日志与代码中的密码、令牌等字段会自动脱敏后再返回。</span>' +
                 '</div>' +
                 '</div>' +
-                '<div class="mcp-section">' +
-                '<div class="mcp-section-title"><span>使用步骤</span></div>' +
-                '<ol class="mcp-steps" id="mcp_steps">' +
-                '<li>打开右上角「启用 MCP」</li>' +
-                '<li>复制上方 JSON 配置，粘贴到客户端的 MCP 配置文件中（如 Claude Code 的 <code>claude mcp add</code> 或 <code>.mcp.json</code>）</li>' +
-                '<li>在客户端中让 AI 调用工具，例如「查看 demo-app 服务最近的错误日志」</li>' +
-                '</ol>' +
                 '</div>' +
                 '</div>';
             layer.open({
                 type: 1,
                 title: 'MCP 服务',
                 area: ['760px', 'auto'],
-                maxHeight: 720,
+                maxHeight: 640,
                 content: html,
                 success: function (layero) {
                     // 后端未配置服务地址时，用浏览器当前访问地址兜底
@@ -1605,6 +1646,12 @@
                     $('#mcp_endpoint_text').text(mcpState.endpoint || (location.origin + '/api/v1/mcp'));
                     // 渲染弹窗内的开关（弹窗容器带 lay-filter）
                     layui.form.render('checkbox', 'mcp-dialog');
+                    // 页签切换
+                    layero.off('click', '.mcp-tabs .tab-btn').on('click', '.mcp-tabs .tab-btn', function () {
+                        var tab = $(this).attr('data-mcp-tab');
+                        layero.find('.mcp-tabs .tab-btn').removeClass('active').filter('[data-mcp-tab="' + tab + '"]').addClass('active');
+                        layero.find('.mcp-tab-panel').removeClass('active').filter('[data-mcp-panel="' + tab + '"]').addClass('active');
+                    });
                     // 绑定事件（每次打开重新绑定）
                     layero.off('click', '#mcp_gen_btn').on('click', '#mcp_gen_btn', function () { mcpGenerateToken(); });
                     layero.off('click', '#mcp_regen_btn').on('click', '#mcp_regen_btn', function () {
