@@ -83,7 +83,7 @@ func mcpEndpoint(c *gin.Context) string {
 	return strings.TrimRight(base, "/") + "/api/v1/mcp"
 }
 
-// ResetToken 生成新令牌并启用 MCP；旧令牌立即失效
+// ResetToken 生成新令牌；旧令牌立即失效。是否要求令牌由「需要访问令牌」开关单独控制
 func (m *McpController) ResetToken(c *gin.Context) {
 	settings := service.GetMCPSettings(global.GetDefaultDb())
 	token, err := service.GenerateMCPToken()
@@ -92,15 +92,15 @@ func (m *McpController) ResetToken(c *gin.Context) {
 		return
 	}
 	settings.Token = token
-	settings.Enabled = true
 	if err := service.SaveMCPSettings(global.GetDefaultDb(), settings); err != nil {
 		common.HandleBusinessError(c, common.WrapError(common.ErrCodeDatabaseError, "保存 MCP 配置失败", err))
 		return
 	}
 	common.Success(c, gin.H{
-		"token":    token,
-		"enabled":  true,
-		"endpoint": mcpEndpoint(c),
+		"token":         token,
+		"enabled":       settings.Enabled,
+		"require_token": settings.RequireToken,
+		"endpoint":      mcpEndpoint(c),
 	})
 }
 
@@ -115,8 +115,9 @@ func (m *McpController) Toggle(c *gin.Context) {
 	}
 	settings := service.GetMCPSettings(global.GetDefaultDb())
 	settings.Enabled = req.Enabled
-	if req.Enabled && settings.Token == "" {
-		common.Error(c, "请先生成访问令牌")
+	// 要求令牌但尚未生成时不能启用，否则端点会对所有请求返回 401 且无法使用
+	if req.Enabled && settings.RequireToken && settings.Token == "" {
+		common.Error(c, "已开启「需要访问令牌」，请先生成令牌")
 		return
 	}
 	if err := service.SaveMCPSettings(global.GetDefaultDb(), settings); err != nil {
@@ -124,4 +125,26 @@ func (m *McpController) Toggle(c *gin.Context) {
 		return
 	}
 	common.Success(c, gin.H{"enabled": settings.Enabled})
+}
+
+// SetRequireToken 开关「需要访问令牌」：开启后请求必须携带有效 Bearer 令牌
+func (m *McpController) SetRequireToken(c *gin.Context) {
+	var req struct {
+		RequireToken bool `json:"require_token"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		common.Error(c, "参数错误: "+err.Error())
+		return
+	}
+	settings := service.GetMCPSettings(global.GetDefaultDb())
+	if req.RequireToken && settings.Token == "" {
+		common.Error(c, "请先生成访问令牌，再开启令牌校验")
+		return
+	}
+	settings.RequireToken = req.RequireToken
+	if err := service.SaveMCPSettings(global.GetDefaultDb(), settings); err != nil {
+		common.HandleBusinessError(c, common.WrapError(common.ErrCodeDatabaseError, "保存 MCP 配置失败", err))
+		return
+	}
+	common.Success(c, gin.H{"require_token": settings.RequireToken})
 }

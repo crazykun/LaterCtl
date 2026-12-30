@@ -149,6 +149,43 @@ func TestMCPServerAuthenticateFailClosed(t *testing.T) {
 	}
 }
 
+func TestCheckMCPSettings(t *testing.T) {
+	const token = "lctl_mcp_abcdefghijklmnop"
+	// 未启用：无论是否带令牌一律拒绝
+	if err := checkMCPSettings(MCPSettings{Enabled: false}, ""); err == nil {
+		t.Error("disabled MCP must reject")
+	}
+	if err := checkMCPSettings(MCPSettings{Enabled: false, Token: token}, "Bearer "+token); err == nil {
+		t.Error("disabled MCP must reject even with a valid token")
+	}
+	// 启用且不要求令牌（内网共用默认）：无 Authorization 也放行
+	if err := checkMCPSettings(MCPSettings{Enabled: true}, ""); err != nil {
+		t.Errorf("enabled without require_token should allow anonymous access, got %v", err)
+	}
+	// 已存有令牌但未开启校验（兼容旧配置）：仍放行，且带错令牌也不拒绝
+	if err := checkMCPSettings(MCPSettings{Enabled: true, Token: token}, "Bearer wrong"); err != nil {
+		t.Errorf("require_token=false should ignore the token header, got %v", err)
+	}
+	// 要求令牌：缺少 / 错误 / 正确
+	secured := MCPSettings{Enabled: true, RequireToken: true, Token: token}
+	if err := checkMCPSettings(secured, ""); err == nil {
+		t.Error("require_token must reject missing token")
+	}
+	if err := checkMCPSettings(secured, "Bearer wrong"); err == nil {
+		t.Error("require_token must reject wrong token")
+	}
+	if err := checkMCPSettings(secured, "bearer "+token); err != nil {
+		t.Errorf("Bearer scheme should be case-insensitive, got %v", err)
+	}
+	if err := checkMCPSettings(secured, "Bearer "+token); err != nil {
+		t.Errorf("valid token should pass, got %v", err)
+	}
+	// 要求令牌但尚未生成：拒绝
+	if err := checkMCPSettings(MCPSettings{Enabled: true, RequireToken: true}, "Bearer "); err == nil {
+		t.Error("require_token without a generated token must reject")
+	}
+}
+
 func TestMCPTokenFormat(t *testing.T) {
 	token, err := GenerateMCPToken()
 	if err != nil {
