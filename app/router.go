@@ -226,6 +226,7 @@ func buildMainRouter() *gin.Engine {
 		api.GET("/mcp/info", mcpController.Info)
 		api.POST("/mcp/token", mcpController.ResetToken)
 		api.POST("/mcp/toggle", mcpController.Toggle)
+		api.POST("/mcp/require-token", mcpController.SetRequireToken)
 	}
 
 	registerSettingsRoutes(r, api, controller.NewSettingsController())
