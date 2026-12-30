@@ -71,9 +71,26 @@ var codeSearchSensitiveExts = map[string]bool{
 	".keystore": true, ".kdbx": true, ".sqlite": true, ".db": true,
 }
 
-// isCodeSearchableFile 判断文件是否可被检索/读取：拒绝 .env 系列与密钥/证书，仅放行常见代码/配置扩展名
+// codeSearchRuntimeConfigs 服务目录根下的运行时配置（含数据库密码等），不允许检索/读取。
+// 只匹配根目录下的文件，子目录中的同名文件多为模板或示例。
+var codeSearchRuntimeConfigs = map[string]bool{
+	"dev.yml": true, "dev.yaml": true, "prod.yml": true, "prod.yaml": true, "production.yml": true,
+	"config.yml": true, "config.yaml": true, "local.yml": true, "local.yaml": true, "settings.yml": true,
+	"database.yml": true, "database.yaml": true, "secrets.yml": true, "secrets.yaml": true,
+}
+
+// isCodeSearchableFile 判断文件是否可被检索/读取：拒绝 .env 系列与密钥/证书，仅放行常见代码/配置扩展名。
+// rel 为相对服务目录的路径，用于识别根目录下的运行时配置。
 func isCodeSearchableFile(name string) bool {
+	return isCodeSearchableFileAt("", name)
+}
+
+func isCodeSearchableFileAt(rel, name string) bool {
 	lower := strings.ToLower(name)
+	// 根目录下的运行时配置含数据库密码等，整体拒绝
+	if !strings.Contains(filepath.ToSlash(rel), "/") && codeSearchRuntimeConfigs[lower] {
+		return false
+	}
 	if strings.HasPrefix(lower, ".env") {
 		// .env.example 等模板文件不含真实密钥，允许
 		return strings.HasSuffix(lower, ".example")
@@ -150,7 +167,8 @@ func SearchServiceCode(ctx context.Context, serviceDir, query string, ignoreCase
 			}
 			return nil
 		}
-		if !isCodeSearchableFile(d.Name()) {
+		rel, relErr := filepath.Rel(realDir, path)
+		if relErr != nil || !isCodeSearchableFileAt(rel, d.Name()) {
 			return nil
 		}
 		if result.FilesScanned >= codeSearchMaxFiles {
@@ -215,7 +233,8 @@ func searchCodeFile(ctx context.Context, pattern *regexp.Regexp, realDir, path s
 		result.Matches = append(result.Matches, CodeSearchMatch{
 			File: rel,
 			Line: lineNo,
-			Text: truncateRunes(strings.TrimRight(scanner.Text(), "\r"), codeSearchMaxLineRunes),
+			// 源码中常有硬编码的密钥/密码，返回给模型前脱敏
+			Text: truncateRunes(redactLogLine(strings.TrimRight(scanner.Text(), "\r")), codeSearchMaxLineRunes),
 		})
 		if len(result.Matches) >= maxResults {
 			result.Truncated = true

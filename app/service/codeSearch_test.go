@@ -145,7 +145,7 @@ func TestSearchServiceCodeSkipsBinaryAndLargeFiles(t *testing.T) {
 }
 
 func TestIsCodeSearchableFile(t *testing.T) {
-	allowed := []string{"main.go", "app.php", "index.js", "config.yaml", "docker-compose.yml", "Makefile", "Dockerfile", "go.mod", "README.md", ".env.example", "style.scss", "query.sql", "notes.txt"}
+	allowed := []string{"main.go", "app.php", "index.js", "docker-compose.yml", "Makefile", "Dockerfile", "go.mod", "README.md", ".env.example", "style.scss", "query.sql", "notes.txt"}
 	for _, name := range allowed {
 		if !isCodeSearchableFile(name) {
 			t.Errorf("expected %q to be searchable", name)
@@ -155,6 +155,15 @@ func TestIsCodeSearchableFile(t *testing.T) {
 	for _, name := range denied {
 		if isCodeSearchableFile(name) {
 			t.Errorf("did not expect %q to be searchable", name)
+		}
+	}
+	// 运行时配置只在服务目录根下拒绝，子目录中的同名文件允许
+	for _, name := range []string{"dev.yml", "config.yml", "config.yaml", "prod.yml", "secrets.yaml"} {
+		if isCodeSearchableFileAt(name, name) {
+			t.Errorf("root-level runtime config %q should not be searchable", name)
+		}
+		if !isCodeSearchableFileAt("deploy/"+name, name) {
+			t.Errorf("subdir config %q should be searchable", "deploy/"+name)
 		}
 	}
 }
@@ -172,11 +181,20 @@ func TestResolveServiceCodeFileSecurity(t *testing.T) {
 		t.Errorf("subdir resolve failed: %v", err)
 	}
 
+	// 根目录下的运行时配置含数据库密码等，整体拒绝；子目录中的同名文件允许
+	writeTestFile(t, filepath.Join(root, "dev.yml"), "database:\n  pwd: secret\n")
+	writeTestFile(t, filepath.Join(root, "config.yaml"), "pwd: secret\n")
+	writeTestFile(t, filepath.Join(root, "deploy", "config.yaml"), "image: app\n")
+	if _, _, err := ResolveServiceCodeFile(root, "deploy/config.yaml"); err != nil {
+		t.Errorf("config in subdir should be allowed: %v", err)
+	}
+
 	// 必须拒绝的路径
 	denied := []string{
 		"", "/etc/passwd", "../etc/passwd", "internal/../../etc/passwd",
 		".env", ".env.production", "server.pem", "id_rsa",
 		"vendor/pkg/a.go", "node_modules/m/index.js", "logs/app.log",
+		"dev.yml", "config.yaml",
 		"missing.go", "internal", ".",
 	}
 	for _, p := range denied {
