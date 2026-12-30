@@ -205,3 +205,53 @@ func itoa(n int) string {
 	}
 	return string(b[i:])
 }
+
+// 代码检索/日志读取共用脱敏：覆盖真实项目中出现的密钥写法，且不能误伤比较运算与函数调用
+func TestRedactLogLineCoversRealWorldSecrets(t *testing.T) {
+	cases := map[string]string{
+		`    $accessKeySecret    = 'F8aM42XU8eZPJNIwO7pkJD58haLIvA';`: `***`,
+		`$accessKeyId = 'LTAI5tExample';`:                             `***`,
+		`define('APP_SECRET', 'yyyy');`:                               `***`,
+		`'mysql_password' => 'zzz',`:                                  `***`,
+		`$config['db']['password'] = 'p@ss';`:                         `***`,
+		`"app_key" => "abc",`:                                         `***`,
+		`apiKey: "sk-1234567890"`:                                     `***`,
+		`"token": "eyJhbGciOi.x.y"`:                                   `***`,
+		`DB_PASSWORD=secret123`:                                       `***`,
+		`Authorization: Bearer eyJhbGciOi.x.y`:                        `*** ***`,
+	}
+	for in, want := range cases {
+		got := redactLogLine(in)
+		if !strings.Contains(got, want) || strings.Contains(got, "F8aM42") || strings.Contains(got, "LTAI5t") ||
+			strings.Contains(got, "yyyy") || strings.Contains(got, "zzz") || strings.Contains(got, "p@ss") ||
+			strings.Contains(got, "sk-1234") || strings.Contains(got, "eyJ") || strings.Contains(got, "secret123") {
+			t.Errorf("secret leaked: %q => %q", in, got)
+		}
+	}
+}
+
+func TestRedactLogLineKeepsCodeSemantics(t *testing.T) {
+	// 这些行包含敏感词但不是赋值，必须原样保留，否则 AI 读到的代码语义会被改变
+	keep := []string{
+		`'password' => Hash::make($request->password),`,
+		`if ($password === $row['password']) {`,
+		`if ($password == 'x') {`,
+		`if ($a->token != $b->token) {`,
+		`func getPassword() string`,
+		`$user->password;`,
+		`$secret = env('APP_SECRET');`,
+		`// token bucket algorithm`,
+		`'db_host' => '127.0.0.1',`,
+	}
+	for _, in := range keep {
+		if got := redactLogLine(in); got != in {
+			t.Errorf("non-assignment line was modified:\n  in : %s\n  out: %s", in, got)
+		}
+	}
+	// 同一行多处赋值都要脱敏，非敏感项保留
+	in := `'app_key' => 'abc', 'db_host' => '127.0.0.1', 'token' => 'xyz',`
+	got := redactLogLine(in)
+	if strings.Contains(got, "abc") || strings.Contains(got, "xyz") || !strings.Contains(got, "'127.0.0.1'") {
+		t.Errorf("multi-assignment redaction wrong: %s", got)
+	}
+}
