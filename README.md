@@ -138,15 +138,14 @@ Webhook 部署后异步发送，按 URL 自动识别渠道：**飞书 / Lark**�
 
 ## 🔌 MCP 日志与代码查询
 
-首页顶部「MCP」按钮打开配置弹窗：生成访问令牌后，复制 JSON 配置到 Claude Code、Cursor、Cherry Studio 等客户端，即可让 AI 助手查看服务状态、排查日志、检索代码。
+首页顶部「MCP」按钮打开配置弹窗：打开「启用 MCP」后复制 JSON 配置到 Claude Code、Cursor、Cherry Studio 等客户端，即可让 AI 助手查看服务状态、排查日志、检索代码。内网共用场景默认**无需访问令牌**；需要限制访问时可在弹窗中开启「需要访问令牌」。
 
 ```json
 {
   "mcpServers": {
     "laterctl": {
       "type": "http",
-      "url": "http://192.0.2.10:10000/api/v1/mcp",
-      "headers": { "Authorization": "Bearer lctl_mcp_xxx" }
+      "url": "http://192.0.2.10:10000/api/v1/mcp"
     }
   }
 }
@@ -168,7 +167,7 @@ Webhook 部署后异步发送，按 URL 自动识别渠道：**飞书 / Lark**�
 
 **代码检索边界**：仅检索常见代码 / 配置扩展名（`.go` `.php` `.js` `.ts` `.py` `.yaml` `.sql` 等）及 `Makefile`、`Dockerfile`、`go.mod` 等文件；**不会读取 `.env`、`.env.*`、`*.pem`、`*.key`、`id_rsa` 等敏感文件**，跳过 `vendor`、`node_modules`、`.git`、`storage`、`runtime`、`logs` 等目录及二进制文件；`file` 参数只接受服务目录内的相对路径，拒绝路径穿越与符号链接逃逸。
 
-**安全**：接口使用 Bearer 令牌鉴权（存于 `ctl_config`，只在生成时显示一次），未生成令牌时一律拒绝访问；`file` 参数只接受 `list_service_logs` 返回的相对路径，并校验解析后仍位于服务目录内；日志中的 `password` / `token` / `Authorization` 等字段会自动脱敏；每个来源 IP 每分钟最多 60 次请求。
+**安全**：MCP 未启用时接口一律拒绝访问。令牌校验默认关闭（公司内网凭地址即可访问），可在弹窗中开启「需要访问令牌」，开启后请求必须携带 Bearer 令牌（存于 `ctl_config`，只在生成时显示一次）；`file` 参数只接受 `list_service_logs` 返回的相对路径，并校验解析后仍位于服务目录内；日志中的 `password` / `token` / `Authorization` 等字段会自动脱敏；每个来源 IP 每分钟最多 60 次请求。
 
 </details>
 

@@ -28,8 +28,11 @@ const (
 
 // MCPSettings MCP 配置（存 ctl_config）
 type MCPSettings struct {
-	Enabled bool   `json:"enabled"`
-	Token   string `json:"token"`
+	Enabled bool `json:"enabled"`
+	// RequireToken 是否要求 Bearer 令牌。内网共用场景默认关闭：MCP 启用后凭地址即可访问；
+	// 端点可能暴露到不可信网络时应开启
+	RequireToken bool   `json:"require_token"`
+	Token        string `json:"token"`
 }
 
 // MCPServer 处理 MCP JSON-RPC 请求
@@ -57,10 +60,11 @@ func NewMCPServer(db *gorm.DB) *MCPServer {
 
 // MCPServerInfo 对外暴露的连接信息（令牌仅在生成时返回一次完整值）
 type MCPServerInfo struct {
-	Enabled   bool   `json:"enabled"`
-	TokenSet  bool   `json:"token_set"`
-	TokenHint string `json:"token_hint"`
-	Endpoint  string `json:"endpoint"`
+	Enabled      bool   `json:"enabled"`
+	RequireToken bool   `json:"require_token"`
+	TokenSet     bool   `json:"token_set"`
+	TokenHint    string `json:"token_hint"`
+	Endpoint     string `json:"endpoint"`
 }
 
 // GetMCPSettings 读取 MCP 配置，未初始化时返回禁用状态
@@ -97,10 +101,11 @@ func GenerateMCPToken() (string, error) {
 func MCPServerInfoView(db *gorm.DB, endpoint string) MCPServerInfo {
 	settings := GetMCPSettings(db)
 	return MCPServerInfo{
-		Enabled:   settings.Enabled && settings.Token != "",
-		TokenSet:  settings.Token != "",
-		TokenHint: tokenHint(settings.Token),
-		Endpoint:  endpoint,
+		Enabled:      settings.Enabled,
+		RequireToken: settings.RequireToken,
+		TokenSet:     settings.Token != "",
+		TokenHint:    tokenHint(settings.Token),
+		Endpoint:     endpoint,
 	}
 }
 
@@ -111,14 +116,25 @@ func tokenHint(token string) string {
 	return token[:8] + "…" + token[len(token)-4:]
 }
 
-// Authenticate 校验 Bearer token；未启用或令牌不匹配均拒绝
+// Authenticate 校验请求是否允许访问 MCP：
+// 未启用一律拒绝；启用后默认不要求令牌，仅在开启「需要访问令牌」时校验 Bearer token
 func (s *MCPServer) Authenticate(authorization string) error {
 	if s.db == nil {
 		return errors.New("MCP 未启用：数据库未初始化")
 	}
-	settings := GetMCPSettings(s.db)
-	if !settings.Enabled || settings.Token == "" {
+	return checkMCPSettings(GetMCPSettings(s.db), authorization)
+}
+
+// checkMCPSettings 纯函数形式的鉴权判断，便于不依赖数据库测试
+func checkMCPSettings(settings MCPSettings, authorization string) error {
+	if !settings.Enabled {
 		return errors.New("MCP 未启用")
+	}
+	if !settings.RequireToken {
+		return nil
+	}
+	if settings.Token == "" {
+		return errors.New("已要求访问令牌，但尚未生成令牌")
 	}
 	const prefix = "Bearer "
 	if len(authorization) <= len(prefix) || !strings.EqualFold(authorization[:len(prefix)], prefix) {
