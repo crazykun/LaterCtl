@@ -54,7 +54,7 @@ func ResolveServiceCodeFile(serviceDir, file string) (string, string, error) {
 		}
 	}
 	name := filepath.Base(clean)
-	if !isCodeSearchableFile(name) {
+	if !isCodeSearchableFileAt(rel, name) {
 		return "", "", fmt.Errorf("出于安全考虑，不允许读取该文件: %s", rel)
 	}
 
@@ -113,6 +113,8 @@ func ReadServiceCodeFile(serviceDir, file string, startLine, lines int) (*CodeFi
 			continue
 		}
 		text := strings.TrimRight(scanner.Text(), "\r")
+		// 源码中常有硬编码的密钥/密码，返回给模型前脱敏
+		text = redactLogLine(text)
 		if len([]rune(text)) > codeSearchMaxLineRunes*4 {
 			text = truncateRunes(text, codeSearchMaxLineRunes*4)
 			result.Truncated = true

@@ -122,20 +122,55 @@ func splitTailLines(text, keyword string, limit int, result *LogReadResult) (sca
 	return scanned, matched
 }
 
-// sensitiveKeyPattern 匹配 key=value / "key": "value" 形式的敏感字段（不区分大小写）
-var sensitiveKeyPattern = regexp.MustCompile(`(?i)((?:authorization|access_token|api[_-]?key|secret|password|passwd|pwd|token|cookie)\s*["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;&"']+)`)
+// sensitiveKeyPattern 匹配 key=value / "key": "value" / 'key' => 'value' 形式的敏感赋值（不区分大小写）。
+// key 允许 PHP 的 $ 前缀、引号与数组下标包裹；赋值符单独捕获，由 redactSensitive 排除
+// ==、===、>=、<= 等比较运算。值只匹配引号字符串或不含 ( $ 的简单 token。
+var sensitiveKeyPattern = regexp.MustCompile(`(?i)(["']?\$?[\w.\-\[\]'"]*(?:authorization|access[_-]?key(?:[_-]?id|[_-]?secret)?|api[_-]?key|app[_-]?key|secret|password|passwd|pwd|token|credential|private[_-]?key|cookie)["']?\]?\s*)(=>|[:=])(\s*)("[^"]*"|'[^']*'|[^\s,;&)"'($]+)`)
+
+// redactSensitive 把一行中真正的敏感赋值的值替换为 ***，保留比较运算与函数调用的原貌
+func redactSensitive(line string) string {
+	var sb strings.Builder
+	last := 0
+	for _, loc := range sensitiveKeyPattern.FindAllStringSubmatchIndex(line, -1) {
+		opStart, opEnd := loc[4], loc[5]
+		valueStart, valueEnd := loc[8], loc[9]
+		// 比较运算不改写：赋值符前是 = ! < >（>=、<=、!=），或后面紧跟 =（==、===）
+		if opStart > 0 && strings.ContainsRune("=!<>", rune(line[opStart-1])) {
+			continue
+		}
+		if opEnd < len(line) && line[opEnd] == '=' {
+			continue
+		}
+		// 裸 token 值后面紧跟 ( 说明是函数调用（如 Hash::make(...)），改写会破坏代码语义
+		if line[valueStart] != '"' && line[valueStart] != '\'' && valueEnd < len(line) && line[valueEnd] == '(' {
+			continue
+		}
+		sb.WriteString(line[last:valueStart])
+		sb.WriteString("***")
+		last = valueEnd
+	}
+	if last == 0 {
+		return line
+	}
+	sb.WriteString(line[last:])
+	return sb.String()
+}
+
+// definePattern 匹配 PHP define('SECRET_KEY', 'value') 常量定义
+var definePattern = regexp.MustCompile(`(?i)(define\s*\(\s*["'][\w.-]*(?:secret|key|token|password|pwd)["']\s*,\s*)(["'][^"']*["'])`)
 
 // bearerPattern 匹配裸露的 Bearer 令牌
 var bearerPattern = regexp.MustCompile(`(?i)\b(Bearer)\s+([A-Za-z0-9._~+/=-]{8,})`)
 
 // redactLogLine 对日志行中的敏感字段做轻量脱敏，避免 MCP 把令牌、密码原样返回给模型
 func redactLogLine(line string) string {
-	if !sensitiveKeyPattern.MatchString(line) && !bearerPattern.MatchString(line) {
+	if !sensitiveKeyPattern.MatchString(line) && !bearerPattern.MatchString(line) && !definePattern.MatchString(line) {
 		return line
 	}
 	// 先处理裸 Bearer 令牌：若先替换 Authorization: 头，会把 Bearer 关键字一并抹掉导致漏匹配
 	line = bearerPattern.ReplaceAllString(line, "$1 ***")
-	line = sensitiveKeyPattern.ReplaceAllString(line, "$1***")
+	line = definePattern.ReplaceAllString(line, "$1***")
+	line = redactSensitive(line)
 	return line
 }
 
