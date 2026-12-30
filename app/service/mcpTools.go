@@ -82,6 +82,36 @@ func (t *MCPTools) Definitions() []MCPToolDefinition {
 			},
 			Handler: t.readServiceLog,
 		},
+		{
+			Name:        "search_service_code",
+			Description: "在服务代码目录内全文搜索（正则）。返回匹配的文件、行号和该行内容，可再用 read_service_file 查看上下文。不会搜索 .env、密钥文件及 vendor/node_modules 等目录。",
+			InputSchema: map[string]interface{}{
+				"type": "object",
+				"properties": map[string]interface{}{
+					"service":     serviceRefSchema(),
+					"query":       stringSchema("搜索关键字或 Go 正则表达式"),
+					"ignore_case": boolSchema("是否忽略大小写，默认 true"),
+					"max_results": intSchema("最多返回的匹配数，默认 100，最多 200"),
+				},
+				"required": []string{"service", "query"},
+			},
+			Handler: t.searchServiceCode,
+		},
+		{
+			Name:        "read_service_file",
+			Description: "读取服务代码文件的一段内容（带行号）。file 必须来自 search_service_code 的返回结果；默认从第 1 行起读取 200 行。",
+			InputSchema: map[string]interface{}{
+				"type": "object",
+				"properties": map[string]interface{}{
+					"service":    serviceRefSchema(),
+					"file":       stringSchema("文件相对路径（来自 search_service_code）"),
+					"start_line": intSchema("起始行号（从 1 开始），默认 1"),
+					"lines":      intSchema("读取行数，默认 200，最多 400"),
+				},
+				"required": []string{"service", "file"},
+			},
+			Handler: t.readServiceFile,
+		},
 	}
 }
 
@@ -224,6 +254,76 @@ func (t *MCPTools) readServiceLog(args map[string]interface{}) *MCPToolResult {
 	sb.WriteString("\n\n")
 	sb.WriteString(strings.Join(result.Lines, "\n"))
 	return mcpText(sb.String())
+}
+
+func (t *MCPTools) searchServiceCode(args map[string]interface{}) *MCPToolResult {
+	svc, err := t.locateService(context.Background(), serviceArg(args))
+	if err != nil {
+		return mcpErrorResult(err.Error())
+	}
+	query, _ := args["query"].(string)
+	ignoreCase := true
+	if v, ok := args["ignore_case"].(bool); ok {
+		ignoreCase = v
+	}
+	result, err := SearchServiceCode(context.Background(), svc.Dir, query, ignoreCase, intArg(args, "max_results", 100, 1, codeSearchMaxResults))
+	if err != nil {
+		return mcpErrorResult(err.Error())
+	}
+	if len(result.Matches) == 0 {
+		return mcpText(fmt.Sprintf("服务 %s 的代码中未找到匹配 %q 的内容（扫描 %d 个文件）。", svc.Name, result.Query, result.FilesScanned))
+	}
+
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "# 搜索 %q（服务 %s，扫描 %d 个文件，命中 %d 处", result.Query, svc.Name, result.FilesScanned, len(result.Matches))
+	if result.Truncated {
+		sb.WriteString("，结果已截断，可用更精确的关键字或 max_results 缩小范围")
+	}
+	sb.WriteString("）\n")
+	// 按文件分组，便于模型连续阅读
+	current := ""
+	for _, m := range result.Matches {
+		if m.File != current {
+			current = m.File
+			fmt.Fprintf(&sb, "\n## %s\n", m.File)
+		}
+		fmt.Fprintf(&sb, "%d: %s\n", m.Line, m.Text)
+	}
+	sb.WriteString("\n提示：用 read_service_file 并指定 file 与 start_line 查看完整上下文。")
+	return mcpText(sb.String())
+}
+
+func (t *MCPTools) readServiceFile(args map[string]interface{}) *MCPToolResult {
+	svc, err := t.locateService(context.Background(), serviceArg(args))
+	if err != nil {
+		return mcpErrorResult(err.Error())
+	}
+	file, _ := args["file"].(string)
+	startLine := intArg(args, "start_line", 1, 1, 1<<30)
+	result, err := ReadServiceCodeFile(svc.Dir, file, startLine, intArg(args, "lines", codeReadDefaultLines, 1, codeReadMaxLines))
+	if err != nil {
+		return mcpErrorResult(err.Error())
+	}
+	if len(result.Lines) == 0 {
+		return mcpText(fmt.Sprintf("文件 %s 共 %d 行，起始行 %d 超出范围。", result.File, result.TotalLines, startLine))
+	}
+
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "# %s（服务 %s）第 %d-%d 行，共 %d 行", result.File, svc.Name, result.StartLine, result.EndLine, result.TotalLines)
+	if result.EndLine < result.TotalLines {
+		fmt.Fprintf(&sb, "；后续内容可用 start_line=%d 继续读取", result.EndLine+1)
+	}
+	sb.WriteString("\n\n")
+	width := len(fmt.Sprintf("%d", result.EndLine))
+	for i, line := range result.Lines {
+		fmt.Fprintf(&sb, "%*d  %s\n", width, result.StartLine+i, line)
+	}
+	return mcpText(sb.String())
+}
+
+// boolSchema 布尔参数的 JSON Schema
+func boolSchema(desc string) map[string]interface{} {
+	return map[string]interface{}{"type": "boolean", "description": desc}
 }
 
 // serviceRefSchema service 参数的 JSON Schema：接受 id 或 name
