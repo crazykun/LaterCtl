@@ -21,7 +21,7 @@
 - **项目自动识别**：按目录识别 Go / EasySwoole / PHP-FPM 并填充命令与端口；Go 项目统一走 LaterCtl 共享启动脚本
 - **机器人通知**：飞书 / 钉钉 / 企业微信（按 URL 自动识别），成功失败不同颜色，支持模板与 **@ 提交人**
 - **在线配置**：`/settings` 多标签页管理应用、数据库、默认机器人、启动脚本模板，多数修改刷新即生效
-- **MCP 日志查询**：内置 MCP Server（Streamable HTTP），让 AI 助手查询服务状态、自动发现并读取各服务的运行日志
+- **MCP 日志与代码查询**：内置 MCP Server（Streamable HTTP），让 AI 助手查询服务状态、自动发现并读取各服务的运行日志、全文检索服务代码
 
 默认访问：`http://127.0.0.1:10000`（默认监听 `0.0.0.0`）
 
@@ -136,9 +136,9 @@ Webhook 部署后异步发送，按 URL 自动识别渠道：**飞书 / Lark**�
 - 端口识别：EasySwoole 读 `dev.php`；go-zero 读 `etc/*.yaml` 的 `Port` / `ListenOn`
 - 启动模板在 `/settings` 维护，编辑服务时可点「快速模板」一键填充
 
-## 🔌 MCP 日志查询
+## 🔌 MCP 日志与代码查询
 
-首页顶部「MCP」按钮打开配置弹窗：生成访问令牌后，复制 JSON 配置到 Claude Code、Cursor、Cherry Studio 等客户端，即可让 AI 助手查看服务状态和排查日志。
+首页顶部「MCP」按钮打开配置弹窗：生成访问令牌后，复制 JSON 配置到 Claude Code、Cursor、Cherry Studio 等客户端，即可让 AI 助手查看服务状态、排查日志、检索代码。
 
 ```json
 {
@@ -161,8 +161,12 @@ Webhook 部署后异步发送，按 URL 自动识别渠道：**飞书 / Lark**�
 | `get_service_status` | 单个服务详情 + 最近操作日志（启动 / 停止 / 更新等操作记录） |
 | `list_service_logs` | 自动发现服务目录下的运行日志文件 |
 | `read_service_log` | 读取日志尾部（默认 200 行，最多 2000 行），支持 `keyword` 过滤 |
+| `search_service_code` | 在服务代码目录内全文搜索（Go 正则，默认忽略大小写），返回文件、行号与匹配行 |
+| `read_service_file` | 读取代码文件片段（带行号，默认 200 行，最多 400 行），用于查看搜索结果的上下文 |
 
 **日志自动发现**：LaterCtl 不保存业务服务的运行日志，工具按服务目录扫描常见落点——目录名不区分大小写匹配 `log` / `logs`（含 `runtime`、`storage/logs`、`var/log`），文件匹配 `*.log` / `*.out` / `*.err` / `*.trace` 及 `*.log.2026-12-30`、`*.log.1.gz` 等轮转文件；跳过 `vendor`、`node_modules`、`.git`、`cache` 等目录，扫描深度 3 层。Go 项目经共享脚本启动时输出固定落在 `logs/app.log`。
+
+**代码检索边界**：仅检索常见代码 / 配置扩展名（`.go` `.php` `.js` `.ts` `.py` `.yaml` `.sql` 等）及 `Makefile`、`Dockerfile`、`go.mod` 等文件；**不会读取 `.env`、`.env.*`、`*.pem`、`*.key`、`id_rsa` 等敏感文件**，跳过 `vendor`、`node_modules`、`.git`、`storage`、`runtime`、`logs` 等目录及二进制文件；`file` 参数只接受服务目录内的相对路径，拒绝路径穿越与符号链接逃逸。
 
 **安全**：接口使用 Bearer 令牌鉴权（存于 `ctl_config`，只在生成时显示一次），未生成令牌时一律拒绝访问；`file` 参数只接受 `list_service_logs` 返回的相对路径，并校验解析后仍位于服务目录内；日志中的 `password` / `token` / `Authorization` 等字段会自动脱敏；每个来源 IP 每分钟最多 60 次请求。
 

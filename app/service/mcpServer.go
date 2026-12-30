@@ -195,7 +195,7 @@ func (s *MCPServer) initializeResult(version string) map[string]interface{} {
 			"title":   "LaterCtl 服务管理",
 			"version": appVersion,
 		},
-		"instructions": "LaterCtl 服务管理 MCP。使用 list_services 获取服务 id/name，再用 list_service_logs 发现运行日志文件，read_service_log 读取日志尾部（支持 keyword 过滤）。get_service_status 查看服务状态与操作历史。",
+		"instructions": "LaterCtl 服务管理 MCP。使用 list_services 获取服务 id/name，再用 list_service_logs 发现运行日志文件，read_service_log 读取日志尾部（支持 keyword 过滤）。get_service_status 查看服务状态与操作历史。search_service_code 在服务代码中全文搜索（正则），read_service_file 读取代码文件片段查看上下文。",
 	}
 }
 

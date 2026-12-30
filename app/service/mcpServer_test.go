@@ -123,8 +123,8 @@ func TestMCPHandleToolsList(t *testing.T) {
 	srv := NewMCPServer(nil)
 	_, body := srv.Handle(context.Background(), []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`), "")
 	tools := decodeRPC(t, body)["result"].(map[string]interface{})["tools"].([]interface{})
-	if len(tools) != 4 {
-		t.Fatalf("expected 4 tools, got %d", len(tools))
+	if len(tools) != 6 {
+		t.Fatalf("expected 6 tools, got %d", len(tools))
 	}
 	names := map[string]bool{}
 	for _, raw := range tools {
@@ -135,7 +135,7 @@ func TestMCPHandleToolsList(t *testing.T) {
 			t.Errorf("tool %s inputSchema.type should be object", tool["name"])
 		}
 	}
-	for _, want := range []string{"list_services", "get_service_status", "list_service_logs", "read_service_log"} {
+	for _, want := range []string{"list_services", "get_service_status", "list_service_logs", "read_service_log", "search_service_code", "read_service_file"} {
 		if !names[want] {
 			t.Errorf("tool %s missing", want)
 		}
