@@ -837,6 +837,134 @@
             border-radius: 10px;
             box-shadow: 0 2px 8px rgba(15, 23, 42, .04);
         }
+        /* MCP 弹窗 */
+        .mcp-dialog { padding: 18px 22px 22px; }
+        .mcp-section {
+            padding: 16px 18px;
+            margin-bottom: 14px;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            background: var(--card);
+        }
+        .mcp-section:last-child { margin-bottom: 0; }
+        .mcp-section-title {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 6px;
+            font-size: 14px;
+            font-weight: 700;
+            color: var(--text);
+        }
+        .mcp-section-title .layui-form-switch { margin: 0; }
+        .mcp-desc { font-size: 12px; color: var(--muted); line-height: 1.7; margin-bottom: 12px; }
+        .mcp-desc code {
+            padding: 1px 6px;
+            border-radius: 4px;
+            background: #f1f5f9;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 11.5px;
+            color: var(--primary-dark);
+        }
+        .mcp-token-row { display: flex; gap: 8px; align-items: center; }
+        .mcp-token-row .layui-input {
+            flex: 1;
+            border-radius: 8px;
+            height: 36px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 12.5px;
+            color: var(--text-secondary);
+            background: #f8fafc;
+        }
+        .mcp-token-row .layui-btn { border-radius: 8px; height: 36px; line-height: 36px; }
+        .mcp-token-row .layui-btn + .layui-btn { margin-left: 0; }
+        .mcp-token-empty {
+            flex: 1;
+            height: 36px;
+            line-height: 36px;
+            padding: 0 12px;
+            border-radius: 8px;
+            border: 1px dashed #cbd5e1;
+            color: var(--muted);
+            font-size: 12.5px;
+            background: #f8fafc;
+        }
+        .mcp-warn {
+            margin-top: 10px;
+            padding: 8px 12px;
+            border-radius: 8px;
+            background: #fffbeb;
+            border: 1px solid #fde68a;
+            color: #92400e;
+            font-size: 12px;
+            line-height: 1.6;
+        }
+        .mcp-code-wrap {
+            position: relative;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            background: #f8fafc;
+            overflow: hidden;
+        }
+        .mcp-code {
+            display: flex;
+            margin: 0;
+            padding: 10px 0;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 12.5px;
+            line-height: 1.75;
+            max-height: 260px;
+            overflow: auto;
+        }
+        .mcp-code .ln {
+            flex: 0 0 40px;
+            padding-right: 12px;
+            text-align: right;
+            color: #94a3b8;
+            user-select: none;
+            border-right: 1px solid #e2e8f0;
+            margin-right: 14px;
+        }
+        .mcp-code pre {
+            margin: 0;
+            padding: 0;
+            white-space: pre;
+            color: var(--text);
+            flex: 1;
+        }
+        .mcp-code .k { color: #059669; }
+        .mcp-code .s { color: #b45309; }
+        .mcp-code .c { color: var(--muted); }
+        .mcp-code-actions {
+            position: absolute;
+            top: 8px;
+            right: 10px;
+            display: flex;
+            gap: 6px;
+        }
+        .mcp-code-actions .layui-btn { border-radius: 6px; height: 28px; line-height: 28px; font-size: 12px; padding: 0 10px; }
+        .mcp-endpoint {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-top: 12px;
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+        .mcp-endpoint code {
+            flex: 1;
+            padding: 6px 10px;
+            border-radius: 6px;
+            background: #f1f5f9;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 12px;
+            color: var(--text);
+            word-break: break-all;
+        }
+        .mcp-tools { margin-top: 12px; font-size: 12px; color: var(--text-secondary); line-height: 1.9; }
+        .mcp-tools code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--primary-dark); }
+        .mcp-steps { margin: 10px 0 0; padding-left: 18px; font-size: 12px; color: var(--text-secondary); line-height: 1.9; }
+        .mcp-steps li + li { margin-top: 2px; }
         .server-info-title {
             font-size: 13px;
             font-weight: 700;
@@ -878,6 +1006,7 @@
             </div>
             <div class="page-actions">
                 <a class="layui-btn layui-btn-sm btn-ghost" href="/logs"><i class="layui-icon layui-icon-log"></i>操作日志</a>
+                <button type="button" class="layui-btn layui-btn-sm btn-ghost" id="mcp_btn" title="MCP 服务：让 AI 助手查询服务状态与运行日志"><i class="layui-icon layui-icon-engine"></i>MCP</button>
                 <a class="layui-btn layui-btn-sm btn-ghost" href="/settings"><i class="layui-icon layui-icon-set"></i>配置面板</a>
                 <button class="layui-btn layui-btn-sm btn-primary" id="add_btn"><i class="layui-icon layui-icon-add-1"></i>添加服务</button>
             </div>
@@ -1181,6 +1310,206 @@
             document.body.removeChild(ta);
         }
 
+        // ---------- MCP ----------
+        // 令牌只在生成时返回一次完整值；之后只显示前后缀提示，需要完整值请重新生成
+        var mcpState = { enabled: false, tokenSet: false, tokenHint: '', endpoint: '', fullToken: '' };
+
+        function mcpClientConfig() {
+            // Claude / Cursor / Cherry Studio 等通用的 Streamable HTTP 配置格式
+            return {
+                mcpServers: {
+                    'laterctl': {
+                        type: 'http',
+                        url: mcpState.endpoint,
+                        headers: { 'Authorization': 'Bearer ' + mcpState.fullToken }
+                    }
+                }
+            };
+        }
+
+        function mcpClientConfigText() {
+            return JSON.stringify(mcpClientConfig(), null, 2);
+        }
+
+        // 带行号与基础高亮的代码块
+        function mcpCodeHtml(text) {
+            var esc = escapeHtml(text);
+            esc = esc.replace(/(&quot;)([^&]*?)(&quot;)(\s*:)/g, '<span class="k">$1$2$3</span>$4');
+            esc = esc.replace(/(:\s*)(&quot;[^&]*?&quot;)/g, '$1<span class="s">$2</span>');
+            var lines = esc.split('\n');
+            var nos = '', body = '';
+            for (var i = 0; i < lines.length; i++) {
+                nos += '<div class="ln">' + (i + 1) + '</div>';
+                body += lines[i] + '\n';
+            }
+            return '<div class="mcp-code"><div>' + nos + '</div><pre>' + body.replace(/\n$/, '') + '</pre></div>';
+        }
+
+        function mcpRenderTokenArea() {
+            var $area = $('#mcp_token_area');
+            if (!$area.length) { return; }
+            if (!mcpState.tokenSet) {
+                $area.html('<div class="mcp-token-row"><div class="mcp-token-empty">尚未生成访问令牌</div>' +
+                    '<button type="button" class="layui-btn" id="mcp_gen_btn"><i class="layui-icon layui-icon-key"></i>生成令牌</button></div>');
+            } else if (mcpState.fullToken) {
+                $area.html('<div class="mcp-token-row"><input type="text" id="mcp_token_input" class="layui-input" readonly value="' + escapeHtml(mcpState.fullToken) + '">' +
+                    '<button type="button" class="layui-btn layui-btn-primary" id="mcp_copy_token_btn"><i class="layui-icon layui-icon-file"></i>复制</button>' +
+                    '<button type="button" class="layui-btn layui-btn-warm" id="mcp_regen_btn"><i class="layui-icon layui-icon-refresh"></i>重新生成</button></div>' +
+                    '<div class="mcp-warn">请立即复制保存：令牌只显示这一次，关闭弹窗后不再回显。重新生成会使旧令牌立即失效。</div>');
+            } else {
+                $area.html('<div class="mcp-token-row"><input type="text" class="layui-input" readonly value="' + escapeHtml(mcpState.tokenHint || '已生成') + '">' +
+                    '<button type="button" class="layui-btn layui-btn-warm" id="mcp_regen_btn"><i class="layui-icon layui-icon-refresh"></i>重新生成</button></div>' +
+                    '<div class="mcp-warn">出于安全考虑，已生成的令牌不再回显。如客户端配置丢失，请重新生成并更新客户端。</div>');
+            }
+        }
+
+        function mcpRenderConfig() {
+            var $area = $('#mcp_config_area');
+            if (!$area.length) { return; }
+            var enabled = mcpState.enabled;
+            var cfg = mcpClientConfig();
+            if (!mcpState.tokenSet) {
+                cfg.mcpServers.laterctl.headers = { 'Authorization': 'Bearer <生成令牌后自动填入>' };
+            } else if (!mcpState.fullToken) {
+                cfg.mcpServers.laterctl.headers = { 'Authorization': 'Bearer <已隐藏，请填入保存的令牌>' };
+            }
+            $area.html(mcpCodeHtml(JSON.stringify(cfg, null, 2)));
+            $('#mcp_status_badge').html(enabled
+                ? '<span style="color:#059669;">● 已启用</span>'
+                : '<span style="color:#94a3b8;">● 未启用</span>');
+        }
+
+        function mcpGenerateToken() {
+            var load = layer.load(2);
+            $.ajax({
+                url: base_url + 'mcp/token',
+                type: 'POST',
+                dataType: 'json',
+                success: function (r) {
+                    if (!r || r.code !== 0) {
+                        layer.alert((r && r.msg) || '生成令牌失败');
+                        return;
+                    }
+                    mcpState.fullToken = r.data.token;
+                    mcpState.tokenSet = true;
+                    mcpState.enabled = !!r.data.enabled;
+                    if (r.data.endpoint) { mcpState.endpoint = r.data.endpoint; }
+                    mcpRenderTokenArea();
+                    mcpRenderConfig();
+                    layer.msg('令牌已生成，MCP 已启用', { icon: 1 });
+                },
+                error: function () { layer.alert('生成令牌失败'); },
+                complete: function () { layer.close(load); }
+            });
+        }
+
+        function mcpToggle(enabled) {
+            var load = layer.load(2);
+            $.ajax({
+                url: base_url + 'mcp/toggle',
+                type: 'POST',
+                contentType: 'application/json',
+                data: JSON.stringify({ enabled: enabled }),
+                dataType: 'json',
+                success: function (r) {
+                    if (!r || r.code !== 0) {
+                        layer.msg((r && r.msg) || '操作失败');
+                        return;
+                    }
+                    mcpState.enabled = !!r.data.enabled;
+                    mcpRenderConfig();
+                    layer.msg(mcpState.enabled ? 'MCP 已启用' : 'MCP 已停用');
+                },
+                error: function () { layer.msg('操作失败'); },
+                complete: function () {
+                    layer.close(load);
+                    // 无论成功失败，开关都回到真实状态
+                    $('#mcp_enabled_switch').prop('checked', mcpState.enabled)
+                        .next('.layui-form-switch').toggleClass('layui-form-onswitch', mcpState.enabled);
+                }
+            });
+        }
+
+        function openMcpDialog() {
+            var html = '<div class="mcp-dialog" lay-filter="mcp-dialog">' +
+                '<div class="mcp-section">' +
+                '<div class="mcp-section-title"><span>访问令牌</span>' +
+                '<input type="checkbox" id="mcp_enabled_switch" name="mcp_enabled" lay-skin="switch" lay-text="启用|停用" lay-filter="mcp_enabled"' + (mcpState.enabled ? ' checked' : '') + '>' +
+                '</div>' +
+                '<div class="mcp-desc">MCP 接口通过 Bearer 令牌鉴权，令牌保存在数据库配置中。未生成令牌时接口一律拒绝访问。</div>' +
+                '<div id="mcp_token_area"></div>' +
+                '</div>' +
+                '<div class="mcp-section">' +
+                '<div class="mcp-section-title"><span>客户端 JSON 配置</span><span id="mcp_status_badge"></span></div>' +
+                '<div class="mcp-desc">在 Claude Code、Cursor、Cherry Studio 等 MCP 客户端中导入以下配置，即可让 AI 助手查询服务状态与运行日志。</div>' +
+                '<div class="mcp-code-wrap">' +
+                '<div class="mcp-code-actions"><button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="mcp_copy_cfg_btn"><i class="layui-icon layui-icon-file"></i>复制配置</button></div>' +
+                '<div id="mcp_config_area"></div>' +
+                '</div>' +
+                '<div class="mcp-endpoint"><span>服务端点</span><code id="mcp_endpoint_text"></code></div>' +
+                '<div class="mcp-tools">提供的工具：<code>list_services</code> 服务列表 · <code>get_service_status</code> 状态与操作历史 · <code>list_service_logs</code> 发现日志文件 · <code>read_service_log</code> 读取日志（支持关键字过滤） · <code>search_service_code</code> 全文检索代码 · <code>read_service_file</code> 读取代码文件</div>' +
+                '<div class="mcp-desc" style="margin:10px 0 0;">代码检索不会读取 <code>.env</code>、密钥证书等敏感文件，也会跳过 <code>vendor</code>、<code>node_modules</code> 等依赖目录。</div>' +
+                '</div>' +
+                '<div class="mcp-section">' +
+                '<div class="mcp-section-title"><span>使用步骤</span></div>' +
+                '<ol class="mcp-steps">' +
+                '<li>生成访问令牌并复制保存</li>' +
+                '<li>复制上方 JSON 配置，粘贴到客户端的 MCP 配置文件中（如 Claude Code 的 <code>claude mcp add</code> 或 <code>.mcp.json</code>）</li>' +
+                '<li>在客户端中让 AI 调用工具，例如「查看 zhw_quick 服务最近的错误日志」</li>' +
+                '</ol>' +
+                '</div>' +
+                '</div>';
+            layer.open({
+                type: 1,
+                title: 'MCP 服务',
+                area: ['720px', 'auto'],
+                maxHeight: 640,
+                content: html,
+                success: function (layero) {
+                    mcpRenderTokenArea();
+                    mcpRenderConfig();
+                    $('#mcp_endpoint_text').text(mcpState.endpoint || (location.origin + '/api/v1/mcp'));
+                    // 渲染弹窗内的开关（弹窗容器带 lay-filter）
+                    layui.form.render('checkbox', 'mcp-dialog');
+                    // 绑定事件（每次打开重新绑定）
+                    layero.off('click', '#mcp_gen_btn').on('click', '#mcp_gen_btn', function () { mcpGenerateToken(); });
+                    layero.off('click', '#mcp_regen_btn').on('click', '#mcp_regen_btn', function () {
+                        layer.confirm('重新生成后旧令牌立即失效，确定继续？', { icon: 3, title: '提示' }, function (idx) {
+                            layer.close(idx);
+                            mcpGenerateToken();
+                        });
+                    });
+                    layero.off('click', '#mcp_copy_token_btn').on('click', '#mcp_copy_token_btn', function () {
+                        copyText(mcpState.fullToken);
+                    });
+                    layero.off('click', '#mcp_copy_cfg_btn').on('click', '#mcp_copy_cfg_btn', function () {
+                        if (!mcpState.fullToken && mcpState.tokenSet) {
+                            layer.msg('令牌已隐藏，复制前请重新生成');
+                            return;
+                        }
+                        copyText(mcpClientConfigText());
+                    });
+                }
+            });
+        }
+
+        function loadMcpInfo(then) {
+            $.ajax({
+                url: base_url + 'mcp/info',
+                type: 'GET',
+                dataType: 'json',
+                success: function (r) {
+                    if (r && r.code === 0 && r.data) {
+                        mcpState.enabled = !!r.data.enabled;
+                        mcpState.tokenSet = !!r.data.token_set;
+                        mcpState.tokenHint = r.data.token_hint || '';
+                        mcpState.endpoint = r.data.endpoint || '';
+                    }
+                },
+                complete: function () { if (then) { then(); } }
+            });
+        }
+
         function renderTemplateButtons(prefix) {
             if (!serviceTemplates || serviceTemplates.length === 0) {
                 return '';
@@ -1417,7 +1746,7 @@
             window.layer = layui.layer;
         });
 
-        layui.use(['table', 'dropdown'], function () {
+        layui.use(['table', 'dropdown', 'form'], function () {
             var table = layui.table;
             var dropdown = layui.dropdown;
 
@@ -1781,6 +2110,18 @@
                     area: ['780px', '84%'],
                     content: buildServiceForm('i', null)
                 });
+            });
+
+            // MCP 弹窗：先拉取最新状态再打开；开关事件只注册一次
+            $('#mcp_btn').on('click', function () {
+                var load = layer.load(2);
+                loadMcpInfo(function () {
+                    layer.close(load);
+                    openMcpDialog();
+                });
+            });
+            layui.form.on('switch(mcp_enabled)', function (data) {
+                mcpToggle(data.elem.checked);
             });
 
             loadServiceTemplates();
