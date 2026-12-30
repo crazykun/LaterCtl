@@ -42,4 +42,10 @@ func TestIndexPageRendersMCPButton(t *testing.T) {
 	if !strings.Contains(body, "mcp-feature-note") {
 		t.Error("MCP security boundary note missing from dialog")
 	}
+	// 弹窗按页签拆分为「接入配置」「功能说明」，避免单页过长
+	for _, want := range []string{`data-mcp-tab="setup"`, `data-mcp-tab="features"`, `data-mcp-panel="setup"`, `data-mcp-panel="features"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("MCP dialog tab markup missing %s", want)
+		}
+	}
 }
