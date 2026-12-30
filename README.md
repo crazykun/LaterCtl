@@ -162,10 +162,16 @@ Webhook 部署后异步发送，按 URL 自动识别渠道：**飞书 / Lark**�
 | `read_service_log` | 读取日志尾部（默认 200 行，最多 2000 行），支持 `keyword` 过滤 |
 | `search_service_code` | 在服务代码目录内全文搜索（Go 正则，默认忽略大小写），返回文件、行号与匹配行 |
 | `read_service_file` | 读取代码文件片段（带行号，默认 200 行，最多 400 行），用于查看搜索结果的上下文 |
+| `restart_service` | 重启服务（未运行时直接启动）。**需开启「允许 AI 执行管理操作」** |
+| `start_service` / `stop_service` | 启动 / 停止服务。**需开启「允许 AI 执行管理操作」** |
+| `update_service` | 拉取最新代码并按服务配置决定是否重启。**需开启「允许 AI 执行管理操作」** |
+| `force_restart_service` | 强制重启（直接终止进程后启动），仅常规重启失败时使用。**需开启「允许 AI 执行管理操作」** |
 
 **日志自动发现**：LaterCtl 不保存业务服务的运行日志，工具按服务目录扫描常见落点——目录名不区分大小写匹配 `log` / `logs`（含 `runtime`、`storage/logs`、`var/log`），文件匹配 `*.log` / `*.out` / `*.err` / `*.trace` 及 `*.log.2026-12-30`、`*.log.1.gz` 等轮转文件；跳过 `vendor`、`node_modules`、`.git`、`cache` 等目录，扫描深度 3 层。Go 项目经共享脚本启动时输出固定落在 `logs/app.log`。
 
 **代码检索边界**：仅检索常见代码 / 配置扩展名（`.go` `.php` `.js` `.ts` `.py` `.yaml` `.sql` 等）及 `Makefile`、`Dockerfile`、`go.mod` 等文件；**不会读取 `.env`、`.env.*`、`*.pem`、`*.key`、`id_rsa` 等敏感文件**，跳过 `vendor`、`node_modules`、`.git`、`storage`、`runtime`、`logs` 等目录及二进制文件；`file` 参数只接受服务目录内的相对路径，拒绝路径穿越与符号链接逃逸。
+
+**管理操作**：重启 / 启动 / 停止 / 更新代码等会改变服务运行状态的工具默认**不暴露**，需在弹窗「访问控制」中开启「允许 AI 执行管理操作」；开启后 AI 在执行前会先向用户确认。**强杀（kill）与删除不通过 MCP 暴露**，仍需在网页端操作。
 
 **安全**：MCP 未启用时接口一律拒绝访问。令牌校验默认关闭（公司内网凭地址即可访问），可在弹窗中开启「需要访问令牌」，开启后请求必须携带 Bearer 令牌（存于 `ctl_config`，只在生成时显示一次）；`file` 参数只接受 `list_service_logs` 返回的相对路径，并校验解析后仍位于服务目录内；日志中的 `password` / `token` / `Authorization` 等字段会自动脱敏；每个来源 IP 每分钟最多 60 次请求。
 
