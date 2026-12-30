@@ -1312,19 +1312,15 @@
 
         // ---------- MCP ----------
         // 令牌只在生成时返回一次完整值；之后只显示前后缀提示，需要完整值请重新生成
-        var mcpState = { enabled: false, tokenSet: false, tokenHint: '', endpoint: '', fullToken: '' };
+        var mcpState = { enabled: false, requireToken: false, tokenSet: false, tokenHint: '', endpoint: '', fullToken: '' };
 
         function mcpClientConfig() {
             // Claude / Cursor / Cherry Studio 等通用的 Streamable HTTP 配置格式
-            return {
-                mcpServers: {
-                    'laterctl': {
-                        type: 'http',
-                        url: mcpState.endpoint,
-                        headers: { 'Authorization': 'Bearer ' + mcpState.fullToken }
-                    }
-                }
-            };
+            var server = { type: 'http', url: mcpState.endpoint };
+            if (mcpState.requireToken) {
+                server.headers = { 'Authorization': 'Bearer ' + mcpState.fullToken };
+            }
+            return { mcpServers: { 'laterctl': server } };
         }
 
         function mcpClientConfigText() {
@@ -1348,6 +1344,12 @@
         function mcpRenderTokenArea() {
             var $area = $('#mcp_token_area');
             if (!$area.length) { return; }
+            // 未要求令牌时不展示令牌操作，仅说明当前访问方式
+            if (!mcpState.requireToken) {
+                $area.html('<div class="mcp-token-empty" style="flex:none;width:100%;">无需访问令牌：MCP 启用后，公司内网凭地址即可访问。' +
+                    '如需限制访问，请打开上方「需要访问令牌」开关。</div>');
+                return;
+            }
             if (!mcpState.tokenSet) {
                 $area.html('<div class="mcp-token-row"><div class="mcp-token-empty">尚未生成访问令牌</div>' +
                     '<button type="button" class="layui-btn" id="mcp_gen_btn"><i class="layui-icon layui-icon-key"></i>生成令牌</button></div>');
@@ -1366,17 +1368,21 @@
         function mcpRenderConfig() {
             var $area = $('#mcp_config_area');
             if (!$area.length) { return; }
-            var enabled = mcpState.enabled;
             var cfg = mcpClientConfig();
-            if (!mcpState.tokenSet) {
-                cfg.mcpServers.laterctl.headers = { 'Authorization': 'Bearer <生成令牌后自动填入>' };
-            } else if (!mcpState.fullToken) {
-                cfg.mcpServers.laterctl.headers = { 'Authorization': 'Bearer <已隐藏，请填入保存的令牌>' };
+            if (mcpState.requireToken) {
+                if (!mcpState.tokenSet) {
+                    cfg.mcpServers.laterctl.headers = { 'Authorization': 'Bearer <生成令牌后自动填入>' };
+                } else if (!mcpState.fullToken) {
+                    cfg.mcpServers.laterctl.headers = { 'Authorization': 'Bearer <已隐藏，请填入保存的令牌>' };
+                }
             }
             $area.html(mcpCodeHtml(JSON.stringify(cfg, null, 2)));
-            $('#mcp_status_badge').html(enabled
+            $('#mcp_status_badge').html(mcpState.enabled
                 ? '<span style="color:#059669;">● 已启用</span>'
                 : '<span style="color:#94a3b8;">● 未启用</span>');
+            $('#mcp_access_desc').html(mcpState.requireToken
+                ? '已开启令牌校验：客户端请求必须携带有效的 Bearer 令牌，令牌保存在数据库配置中。'
+                : '未开启令牌校验：MCP 启用后，能访问到本服务地址的客户端均可调用。适用于公司内网共用场景；若服务地址会暴露到不可信网络，建议开启。');
         }
 
         function mcpGenerateToken() {
@@ -1393,10 +1399,11 @@
                     mcpState.fullToken = r.data.token;
                     mcpState.tokenSet = true;
                     mcpState.enabled = !!r.data.enabled;
+                    mcpState.requireToken = !!r.data.require_token;
                     if (r.data.endpoint) { mcpState.endpoint = r.data.endpoint; }
                     mcpRenderTokenArea();
                     mcpRenderConfig();
-                    layer.msg('令牌已生成，MCP 已启用', { icon: 1 });
+                    layer.msg('令牌已生成', { icon: 1 });
                 },
                 error: function () { layer.alert('生成令牌失败'); },
                 complete: function () { layer.close(load); }
@@ -1430,13 +1437,44 @@
             });
         }
 
+        // 开关「需要访问令牌」：开启前必须已生成令牌，由后端校验
+        function mcpSetRequireToken(requireToken) {
+            var load = layer.load(2);
+            $.ajax({
+                url: base_url + 'mcp/require-token',
+                type: 'POST',
+                contentType: 'application/json',
+                data: JSON.stringify({ require_token: requireToken }),
+                dataType: 'json',
+                success: function (r) {
+                    if (!r || r.code !== 0) {
+                        layer.msg((r && r.msg) || '操作失败');
+                        return;
+                    }
+                    mcpState.requireToken = !!r.data.require_token;
+                    mcpRenderTokenArea();
+                    mcpRenderConfig();
+                    layer.msg(mcpState.requireToken ? '已开启令牌校验' : '已关闭令牌校验');
+                },
+                error: function () { layer.msg('操作失败'); },
+                complete: function () {
+                    layer.close(load);
+                    $('#mcp_require_token_switch').prop('checked', mcpState.requireToken)
+                        .next('.layui-form-switch').toggleClass('layui-form-onswitch', mcpState.requireToken);
+                }
+            });
+        }
+
         function openMcpDialog() {
             var html = '<div class="mcp-dialog" lay-filter="mcp-dialog">' +
                 '<div class="mcp-section">' +
-                '<div class="mcp-section-title"><span>访问令牌</span>' +
-                '<input type="checkbox" id="mcp_enabled_switch" name="mcp_enabled" lay-skin="switch" lay-text="启用|停用" lay-filter="mcp_enabled"' + (mcpState.enabled ? ' checked' : '') + '>' +
+                '<div class="mcp-section-title"><span>访问控制</span>' +
+                '<div style="display:flex;align-items:center;gap:16px;font-size:12px;font-weight:400;color:var(--text-secondary);">' +
+                '<span style="display:inline-flex;align-items:center;gap:6px;">需要访问令牌<input type="checkbox" id="mcp_require_token_switch" name="mcp_require_token" lay-skin="switch" lay-filter="mcp_require_token"' + (mcpState.requireToken ? ' checked' : '') + '></span>' +
+                '<span style="display:inline-flex;align-items:center;gap:6px;">启用 MCP<input type="checkbox" id="mcp_enabled_switch" name="mcp_enabled" lay-skin="switch" lay-filter="mcp_enabled"' + (mcpState.enabled ? ' checked' : '') + '></span>' +
                 '</div>' +
-                '<div class="mcp-desc">MCP 接口通过 Bearer 令牌鉴权，令牌保存在数据库配置中。未生成令牌时接口一律拒绝访问。</div>' +
+                '</div>' +
+                '<div class="mcp-desc" id="mcp_access_desc"></div>' +
                 '<div id="mcp_token_area"></div>' +
                 '</div>' +
                 '<div class="mcp-section">' +
@@ -1452,8 +1490,8 @@
                 '</div>' +
                 '<div class="mcp-section">' +
                 '<div class="mcp-section-title"><span>使用步骤</span></div>' +
-                '<ol class="mcp-steps">' +
-                '<li>生成访问令牌并复制保存</li>' +
+                '<ol class="mcp-steps" id="mcp_steps">' +
+                '<li>打开右上角「启用 MCP」</li>' +
                 '<li>复制上方 JSON 配置，粘贴到客户端的 MCP 配置文件中（如 Claude Code 的 <code>claude mcp add</code> 或 <code>.mcp.json</code>）</li>' +
                 '<li>在客户端中让 AI 调用工具，例如「查看 demo-app 服务最近的错误日志」</li>' +
                 '</ol>' +
@@ -1466,6 +1504,10 @@
                 maxHeight: 640,
                 content: html,
                 success: function (layero) {
+                    // 后端未配置服务地址时，用浏览器当前访问地址兜底
+                    if (!mcpState.endpoint || mcpState.endpoint.indexOf('://') < 0) {
+                        mcpState.endpoint = location.origin + '/api/v1/mcp';
+                    }
                     mcpRenderTokenArea();
                     mcpRenderConfig();
                     $('#mcp_endpoint_text').text(mcpState.endpoint || (location.origin + '/api/v1/mcp'));
@@ -1483,7 +1525,7 @@
                         copyText(mcpState.fullToken);
                     });
                     layero.off('click', '#mcp_copy_cfg_btn').on('click', '#mcp_copy_cfg_btn', function () {
-                        if (!mcpState.fullToken && mcpState.tokenSet) {
+                        if (mcpState.requireToken && !mcpState.fullToken && mcpState.tokenSet) {
                             layer.msg('令牌已隐藏，复制前请重新生成');
                             return;
                         }
@@ -1501,6 +1543,7 @@
                 success: function (r) {
                     if (r && r.code === 0 && r.data) {
                         mcpState.enabled = !!r.data.enabled;
+                        mcpState.requireToken = !!r.data.require_token;
                         mcpState.tokenSet = !!r.data.token_set;
                         mcpState.tokenHint = r.data.token_hint || '';
                         mcpState.endpoint = r.data.endpoint || '';
@@ -2122,6 +2165,9 @@
             });
             layui.form.on('switch(mcp_enabled)', function (data) {
                 mcpToggle(data.elem.checked);
+            });
+            layui.form.on('switch(mcp_require_token)', function (data) {
+                mcpSetRequireToken(data.elem.checked);
             });
 
             loadServiceTemplates();
