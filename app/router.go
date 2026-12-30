@@ -219,6 +219,13 @@ func buildMainRouter() *gin.Engine {
 			webhook.POST("/service/:id/:token", webhookController.Service)
 			webhook.POST("/service/:id/:token/test", webhookController.Test)
 		}
+
+		// MCP（Streamable HTTP，只读日志查询）；管理接口供首页 MCP 弹窗使用
+		mcpController := controller.NewMcpController()
+		api.Any("/mcp", mcpController.Serve)
+		api.GET("/mcp/info", mcpController.Info)
+		api.POST("/mcp/token", mcpController.ResetToken)
+		api.POST("/mcp/toggle", mcpController.Toggle)
 	}
 
 	registerSettingsRoutes(r, api, controller.NewSettingsController())
