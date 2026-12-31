@@ -1631,7 +1631,8 @@
         }
 
         function openMcpDialog() {
-            var html = '<div class="mcp-dialog" lay-filter="mcp-dialog">' +
+            // layui-form：layui 只渲染 .layui-form 容器内的 switch，否则点击不会触发 form.on('switch')
+            var html = '<div class="mcp-dialog layui-form" lay-filter="mcp-dialog">' +
                 // 访问控制常驻顶部：两个页签都需要
                 '<div class="mcp-section">' +
                 '<div class="mcp-section-title"><span>访问控制<span class="mcp-instant-hint"><i class="layui-icon layui-icon-ok-circle"></i>开关即时生效，无需保存</span></span>' +

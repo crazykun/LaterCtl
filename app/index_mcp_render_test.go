@@ -42,6 +42,10 @@ func TestIndexPageRendersMCPButton(t *testing.T) {
 	if !strings.Contains(body, "mcp-feature-note") {
 		t.Error("MCP security boundary note missing from dialog")
 	}
+	// layui 只渲染 .layui-form 容器内的 switch；缺少该 class 时开关不会渲染、点击也不会触发事件
+	if !strings.Contains(body, `class="mcp-dialog layui-form"`) {
+		t.Error("MCP dialog container must carry layui-form class for switches to work")
+	}
 	// 管理操作开关及其接口调用必须存在；kill 不得作为 MCP 工具出现
 	for _, want := range []string{"mcp_allow_control_switch", "mcp/allow-control", "mcpSetAllowControl"} {
 		if !strings.Contains(body, want) {
