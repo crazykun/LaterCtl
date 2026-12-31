@@ -1011,6 +1011,8 @@
             color: var(--muted);
             line-height: 1.7;
         }
+        .mcp-instant-hint { margin-left: 10px; font-size: 11.5px; font-weight: 400; color: var(--muted); }
+        .mcp-instant-hint .layui-icon { font-size: 12px; color: var(--primary); margin-right: 2px; }
         .mcp-switch-danger { display: inline-flex; align-items: center; gap: 6px; color: #b45309; }
         .mcp-feature-optional { margin-left: 6px; padding: 1px 6px; border-radius: 4px; background: #fef3c7; color: #b45309; font-size: 11px; font-weight: 500; }
         .mcp-feature-note {
@@ -1544,8 +1546,7 @@
                 complete: function () {
                     layer.close(load);
                     // 无论成功失败，开关都回到真实状态
-                    $('#mcp_enabled_switch').prop('checked', mcpState.enabled)
-                        .next('.layui-form-switch').toggleClass('layui-form-onswitch', mcpState.enabled);
+                    mcpSyncSwitches();
                 }
             });
         }
@@ -1572,8 +1573,7 @@
                 error: function () { layer.msg('操作失败'); },
                 complete: function () {
                     layer.close(load);
-                    $('#mcp_require_token_switch').prop('checked', mcpState.requireToken)
-                        .next('.layui-form-switch').toggleClass('layui-form-onswitch', mcpState.requireToken);
+                    mcpSyncSwitches();
                 }
             });
         }
@@ -1600,8 +1600,7 @@
                     error: function () { layer.msg('操作失败'); },
                     complete: function () {
                         layer.close(load);
-                        $('#mcp_allow_control_switch').prop('checked', mcpState.allowControl)
-                            .next('.layui-form-switch').toggleClass('layui-form-onswitch', mcpState.allowControl);
+                        mcpSyncSwitches();
                     }
                 });
             };
@@ -1610,19 +1609,32 @@
                     layer.close(idx);
                     go();
                 }, function () {
-                    $('#mcp_allow_control_switch').prop('checked', false)
-                        .next('.layui-form-switch').removeClass('layui-form-onswitch');
+                    mcpSyncSwitches();
                 });
             } else {
                 go();
             }
         }
 
+        // 把三个开关的勾选状态与 layui 视觉元素同步到 mcpState（服务器返回的真实状态）
+        function mcpSyncSwitches() {
+            var map = { mcp_enabled_switch: mcpState.enabled, mcp_require_token_switch: mcpState.requireToken, mcp_allow_control_switch: mcpState.allowControl };
+            $.each(map, function (id, on) {
+                var $cb = $('#' + id);
+                if (!$cb.length) { return; }
+                $cb.prop('checked', on);
+                var $sw = $cb.next('.layui-form-switch');
+                if ($sw.length) {
+                    $sw.toggleClass('layui-form-onswitch', !!on);
+                }
+            });
+        }
+
         function openMcpDialog() {
             var html = '<div class="mcp-dialog" lay-filter="mcp-dialog">' +
                 // 访问控制常驻顶部：两个页签都需要
                 '<div class="mcp-section">' +
-                '<div class="mcp-section-title"><span>访问控制</span>' +
+                '<div class="mcp-section-title"><span>访问控制<span class="mcp-instant-hint"><i class="layui-icon layui-icon-ok-circle"></i>开关即时生效，无需保存</span></span>' +
                 '<div style="display:flex;align-items:center;gap:16px;font-size:12px;font-weight:400;color:var(--text-secondary);">' +
                 '<span class="mcp-switch-danger">允许 AI 执行管理操作<input type="checkbox" id="mcp_allow_control_switch" name="mcp_allow_control" lay-skin="switch" lay-filter="mcp_allow_control"' + (mcpState.allowControl ? ' checked' : '') + '></span>' +
                 '<span style="display:inline-flex;align-items:center;gap:6px;">需要访问令牌<input type="checkbox" id="mcp_require_token_switch" name="mcp_require_token" lay-skin="switch" lay-filter="mcp_require_token"' + (mcpState.requireToken ? ' checked' : '') + '></span>' +
@@ -1706,8 +1718,9 @@
                     mcpRenderTokenArea();
                     mcpRenderConfig();
                     $('#mcp_endpoint_text').text(mcpState.endpoint || (location.origin + '/api/v1/mcp'));
-                    // 渲染弹窗内的开关（弹窗容器带 lay-filter）
+                    // 渲染弹窗内的开关（弹窗容器带 lay-filter），再按服务器状态同步一次视觉
                     layui.form.render('checkbox', 'mcp-dialog');
+                    mcpSyncSwitches();
                     // 页签切换
                     layero.off('click', '.mcp-tabs .tab-btn').on('click', '.mcp-tabs .tab-btn', function () {
                         var tab = $(this).attr('data-mcp-tab');
@@ -1736,22 +1749,26 @@
             });
         }
 
+        // 拉取 MCP 开关与令牌状态；失败时回调收到 false，避免用过期状态渲染开关
         function loadMcpInfo(then) {
             $.ajax({
                 url: base_url + 'mcp/info',
                 type: 'GET',
                 dataType: 'json',
                 success: function (r) {
-                    if (r && r.code === 0 && r.data) {
-                        mcpState.enabled = !!r.data.enabled;
-                        mcpState.requireToken = !!r.data.require_token;
-                        mcpState.allowControl = !!r.data.allow_control;
-                        mcpState.tokenSet = !!r.data.token_set;
-                        mcpState.tokenHint = r.data.token_hint || '';
-                        mcpState.endpoint = r.data.endpoint || '';
+                    if (!r || r.code !== 0 || !r.data) {
+                        if (then) { then(false); }
+                        return;
                     }
+                    mcpState.enabled = !!r.data.enabled;
+                    mcpState.requireToken = !!r.data.require_token;
+                    mcpState.allowControl = !!r.data.allow_control;
+                    mcpState.tokenSet = !!r.data.token_set;
+                    mcpState.tokenHint = r.data.token_hint || '';
+                    mcpState.endpoint = r.data.endpoint || '';
+                    if (then) { then(true); }
                 },
-                complete: function () { if (then) { then(); } }
+                error: function () { if (then) { then(false); } }
             });
         }
 
@@ -2360,8 +2377,12 @@
             // MCP 弹窗：先拉取最新状态再打开；开关事件只注册一次
             $('#mcp_btn').on('click', function () {
                 var load = layer.load(2);
-                loadMcpInfo(function () {
+                loadMcpInfo(function (ok) {
                     layer.close(load);
+                    if (!ok) {
+                        layer.msg('读取 MCP 配置失败，请刷新后重试');
+                        return;
+                    }
                     openMcpDialog();
                 });
             });
